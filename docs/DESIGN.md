@@ -46,7 +46,11 @@ The audit log records truncations (original and kept size), blocked reads (file 
 
 ## Side panel
 
-`hooks/register.tsx` is a function-hooks module (declared in `hooks/panel.json`, referenced from `plugin.json`). It opens a pane that reads `log.jsonl` through `$.fs` and aggregates it with `hooks/aggregate.mjs`, the same pure module `scripts/stats.js` uses, for three scopes: the current session (`CLAUDE_CODE_SESSION_ID`), the current project (`CLAUDE_PROJECT_DIR`) and everything. A 5 second timer redraws it. Log entries carry a `project` field since 0.2.0; older entries count only toward global. Only the last 3 MiB of the log are read. Whether a given surface draws the pane is up to the host; the pane is verified in the plugin test harness, not in every client.
+`hooks/register.tsx` is a function-hooks module (declared in `hooks/panel.json`, referenced from `plugin.json`). It opens a pane that reads `log.jsonl` through `$.fs` and aggregates it with `hooks/aggregate.mjs`, the same pure module `scripts/stats.js` uses, for three scopes: the current session (`CLAUDE_CODE_SESSION_ID`), the current project (`CLAUDE_PROJECT_DIR`) and everything. A 5 second timer redraws it. Log entries carry a `project` field since 0.2.0; older entries count only toward global. Only the last 3 MiB of the log are read. ### Usage and percentage
+
+Hook input carries no token counts, so Claude's own usage is read from the session transcripts (`~/.claude/projects/<project>/<session>.jsonl`, or `$CLAUDE_CONFIG_DIR/projects`). `scripts/lib/usage.js` totals each assistant message's `usage` (input, cache write, cache read, output) incrementally with cached byte offsets, time-boxed, run by a `SessionStart` and a `Stop` hook. Streaming chunks of one message share `message.id`; the last chunk is final. Sidechain (subagent) messages are skipped. The percentage is `saved / (saved + new input)`, where new input is input plus cache-write tokens, the kind savings act on. For the project and global scopes only transcripts touched since the plugin first logged anything are counted, otherwise old history would dilute the percentage. Cache reads are excluded from the denominator on purpose: they are re-reads, not new content, and are billed at a fraction.
+
+Whether a given surface draws the pane is up to the host; the pane is verified in the plugin test harness, not in every client.
 
 ## Behavioral guidance
 

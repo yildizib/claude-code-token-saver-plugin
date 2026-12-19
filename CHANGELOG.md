@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Real usage data: Claude's token usage is read incrementally from session transcripts (`usage.json`), by new `SessionStart` and `Stop` hooks.
+- The side panel, `/token-saver stats` and `scripts/stats.js` now show used tokens and the **percentage saved** per session, project and global scope.
+- Tests: per-test timeouts so a hung child process fails fast.
+
 ## 0.2.0
 
 - Side panel with estimated savings for the session, the project and all projects; `/token-saver stats` opens it and prints the numbers.

@@ -11,3 +11,15 @@ export function scopes(
   ids: { session?: string; project?: string },
 ): { session: Summary; project: Summary; global: Summary };
 export function formatTokens(n: number): string;
+
+export type Totals = { input: number; cacheCreate: number; cacheRead: number; output: number; turns: number };
+export type UsageCache = { files: Record<string, any>; updatedAt?: string; complete?: boolean };
+export type ScopeWithUsage = Summary & { usage: Totals; newInputTokens: number; percentSaved: number };
+export function usageTotals(cache: UsageCache, filter: (entry: any) => boolean): Totals;
+export function encodeProject(dir: string): string;
+export function withUsage(
+  scopeSummaries: { session: Summary; project: Summary; global: Summary },
+  cache: UsageCache,
+  ids: { session?: string; project?: string },
+): { session: ScopeWithUsage; project: ScopeWithUsage; global: ScopeWithUsage };
+export function formatPercent(p: number): string;

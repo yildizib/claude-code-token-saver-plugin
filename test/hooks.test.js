@@ -172,7 +172,7 @@ test('net accounting: spill reads and blocked reads reach stats', () => {
 
   const { spawnSync } = require('child_process');
   const out = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'stats.js')],
-    { env: { ...process.env, CLAUDE_PLUGIN_DATA: d }, encoding: 'utf8' }).stdout;
+    { env: { ...process.env, CLAUDE_PLUGIN_DATA: d }, encoding: 'utf8', timeout: 20000 }).stdout;
   assert.match(out, /Global\s+saved/);
   assert.match(out, /blocked reads\s+1 \(~500\)/);
   assert.match(out, /read back ~1\.0k/);

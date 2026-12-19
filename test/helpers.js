@@ -16,6 +16,7 @@ function runHook(script, payload, env = {}) {
     input: typeof payload === 'string' ? payload : JSON.stringify(payload),
     env: { ...process.env, ...env },
     encoding: 'utf8',
+    timeout: 20000, // a hung child fails the test instead of blocking the run
   });
   let json = null;
   try {

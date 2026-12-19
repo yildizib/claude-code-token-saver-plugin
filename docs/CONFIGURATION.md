@@ -13,6 +13,7 @@ All settings are environment variables, read by each hook process. Set them in y
 | `TOKEN_SAVER_BASH_HEAD_CHARS` | `3000` | Characters kept from the start. |
 | `TOKEN_SAVER_BASH_TAIL_CHARS` | `6000` | Characters kept from the end (errors usually appear last). |
 | `TOKEN_SAVER_PANEL` | `1` | `0` stops the side panel from opening automatically at session start. `/token-saver stats` still opens it. |
+| `TOKEN_SAVER_USAGE_BUDGET_MS` | `4000` | Time box for one scan of Claude's session transcripts (`scripts/usage-scan.js`, run at session start and when a turn ends). A long history is finished over several runs. |
 | `TOKEN_SAVER_BUDGET_WARN` | `1` | `0` disables budget warnings. |
 | `TOKEN_SAVER_BUDGET_TOKENS` | `150000` | Budget used for the 70% and 90% warnings. `0` disables warnings. |
 
@@ -20,6 +21,7 @@ All settings are environment variables, read by each hook process. Set them in y
 
 - Plugin data directory: `$CLAUDE_PLUGIN_DATA`, falling back to `<os tmpdir>/claude-token-saver`.
 - `log.jsonl`: audit log, rotated to `log.jsonl.1` above 5 MB.
+- `usage.json`: cache of per-transcript token usage totals with byte offsets (incremental); `activeSince` is the first log entry.
 - `state-<session>.json`: per-session read history and budget estimate.
 - Full Bash outputs: `<scratchpad_dir>/token-saver/bash-*.txt` when Claude Code provides a scratchpad directory, otherwise `<data dir>/spill/token-saver/`.
 - State and spill files older than 7 days are pruned at `SessionStart`.
