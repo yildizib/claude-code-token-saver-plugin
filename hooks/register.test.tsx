@@ -79,3 +79,36 @@ test('the pane says usage is pending instead of showing 100%', async ($, on) => 
   expect(await ui.find({ type: 'Text', text: /100%/ })).toBeFalsy()
   await ui.unmount()
 })
+
+const DETAIL_PANE = { ...PANE, requestId: 'token-saver-detail', props: { ...PANE.props, title: 'Token Saver: usage detail' } } as const
+
+const DETAIL_LOG = [
+  { ts: '2026-12-19T10:00:00Z', session: 's1', project: '/p', action: 'tool', tool: 'Bash', chars: 40000, sent: 4000, steps: [['log-fold', 36000, false]] },
+  { ts: '2026-12-19T10:05:00Z', session: 's1', project: '/p', action: 'tool', tool: 'mcp__github__list_prs', chars: 8000, sent: 8000 },
+  { ts: '2026-12-19T10:06:00Z', session: 's1', project: '/p', action: 'tool', tool: 'Skill', chars: 2000, sent: 2000, skill: 'frontend-design' },
+  { ts: '2026-12-19T10:07:00Z', session: 's2', project: '/q', action: 'tool', tool: 'Read', chars: 8000, sent: 4000, steps: [['read-delta', 4000, true]] },
+]
+  .map(e => JSON.stringify(e))
+  .join('\n')
+
+test('the detail pane breaks usage down by tool, MCP server and skill, and switches scope', async ($, on) => {
+  on('process.hookEnv', () => ({
+    value: { CLAUDE_CODE_SESSION_ID: 's1', CLAUDE_PROJECT_DIR: '/p', CLAUDE_PLUGIN_DATA: '/data' },
+  }))
+  on('fs.stat', () => ({ value: { kind: 'file', size: DETAIL_LOG.length, mtimeMs: 0, isLink: false } }))
+  on('fs.read', (_, e: any) => {
+    if (String(e.path).endsWith('usage.json')) throw new Error('ENOENT')
+    return { value: DETAIL_LOG }
+  })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...DETAIL_PANE, surface })
+    expect(await ui.find({ type: 'Text', text: /This session/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /Bash \(1×\)/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /github \(1×\)/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /frontend-design/ })).toBeTruthy()
+    // the other session's Read is not in this scope
+    expect(await ui.find({ type: 'Text', text: /Read \(1×\)/ })).toBeFalsy()
+    await ui.unmount()
+  }
+})

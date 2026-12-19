@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `/token-saver usage` prints the report straight into the chat (`stats` still works as an alias); `/token-saver usage detail` opens the new detail panel (Session / Project / All projects, charts, by tool / MCP server / skill). Skill calls now log the skill name.
+- **The side panel no longer opens by itself** at session start. `/token-saver usage detail` opens the detail panel; `TOKEN_SAVER_PANEL=1` restores the old behaviour.
+
 ## 0.4.0
 
 - **Adaptive truncation** (switch `adaptive`, on by default): Bash truncation limits shrink with the real context fill, from unchanged at 30% to half at 70%+. The side-panel module records the fill after each turn (`context.json`, per session, ignored when stale or from another session); explicit `TOKEN_SAVER_BASH_*` limits win. Applied limits are logged (`fill`, `lim`).

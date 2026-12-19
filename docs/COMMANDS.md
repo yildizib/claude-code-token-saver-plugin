@@ -9,7 +9,8 @@ All figures are estimates (characters / 4) unless stated otherwise.
 | Command | What it does |
 | --- | --- |
 | `/token-saver` | Opens the side panel and prints the report (same as `stats`). |
-| `/token-saver stats` | Opens the side panel and prints the report for this **session**, this **project** and **all projects**. |
+| `/token-saver usage detail` | Opens a separate **usage detail** side panel with a Session / Project / All projects switch: headline savings, a savings-over-time chart, savings by method, breakdowns by tool, MCP server and skill, the biggest compressions and event counts. |
+| `/token-saver usage` (alias `stats`) | Prints directly in the chat (no panel) the report for this **session**, this **project** and **all projects**. |
 | `/token-saver panel` | Same as `stats`. |
 | `/token-saver status` | Lists every switch and the context auto-compact setting, and whether each is open or closed. |
 | `/token-saver <feature> open` | Switches a feature on. |
@@ -63,7 +64,7 @@ All other settings are listed in [CONFIGURATION.md](CONFIGURATION.md).
 Run these from the plugin directory. Point `CLAUDE_PLUGIN_DATA` at the plugin data directory to read your real data (the desktop app keeps it under `~/.claude/plugins/data/`).
 
 ```bash
-node scripts/stats.js                       # the same report as /token-saver stats
+node scripts/stats.js                       # the same report as /token-saver usage
 node scripts/mode.js status                 # list switches
 node scripts/mode.js delta close            # same as /token-saver delta close
 node scripts/mode.js context 0.65           # same as /token-saver context 0.65
