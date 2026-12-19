@@ -28,8 +28,8 @@ Added along the way: runtime switches (`/token-saver <feature> open|close`, `sta
 | # | Item | Status |
 | --- | --- | --- |
 | 9 | Grep/Glob result caps (default `head_limit`, per-file limit, with a note) | open, needs real result shapes |
-| 10 | Automatic `limit` on very large Reads | open |
-| 11 | Routing hints for broad searches | open |
+| 10 | Automatic `limit` on very large Reads | won't do: Read already caps at 2000 lines, little gain, risk of unnoticed skipped content |
+| 11 | Routing hints for broad searches | won't do: extra instructions cost tokens every session; the token-saving-guide skill covers it on demand |
 | 12 | Truncation limits that shrink as the context fills | done, *unverified* |
 | 13 | Test-output summaries (node --test, pytest -v, jest, vitest) | done (switch: `format`) |
 | 17 | **Usage detail view**: `/token-saver usage detail` opens a dedicated side panel with charts | open, design below |
