@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+- Marketplace now pins the plugin to release tags, so users only receive tagged releases.
+- Add `scripts/release.js` to bump versions, tag, publish the GitHub release and re-point the marketplace.
+- Document the update flow in the README and release steps in CONTRIBUTING.
+
 ## 0.1.2
 
 - Budget warnings now recommend subagents, `/clear` vs `/compact`, and protecting the prompt cache.
