@@ -143,3 +143,38 @@ test('audit log records interventions', () => {
   const log = fs.readFileSync(path.join(d, 'log.jsonl'), 'utf8');
   assert.match(log, /"action":"truncate"/);
 });
+
+test('defaults truncate at 12k chars', () => {
+  const d = tmpDir();
+  const r = runHook(
+    'post-tool.js',
+    { session_id: 'd', tool_use_id: 'x', tool_name: 'Bash', scratchpad_dir: d,
+      tool_response: { stdout: 'a line of output\n'.repeat(1000), stderr: '', interrupted: false, isImage: false } },
+    env(d)
+  );
+  assert.ok(r.json.hookSpecificOutput.updatedToolOutput.stdout.length < 10000);
+});
+
+test('net accounting: spill reads and blocked reads reach stats', () => {
+  const d = tmpDir();
+  const e = { ...env(d), TOKEN_SAVER_BUDGET_WARN: '0' };
+  const big = 'row of data\n'.repeat(5000);
+  const t = runHook('post-tool.js', { session_id: 'n', tool_use_id: 'u', tool_name: 'Bash', scratchpad_dir: d,
+    tool_response: { stdout: big, stderr: '', interrupted: false, isImage: false } }, e);
+  const spill = t.json.hookSpecificOutput.updatedToolOutput.stdout.match(/saved at: (\S+)/)[1];
+  runHook('post-tool.js', { session_id: 'n', tool_name: 'Read', tool_input: { file_path: spill },
+    tool_response: 'y'.repeat(4000) }, e);
+
+  const f = path.join(d, 'f.txt');
+  fs.writeFileSync(f, 'z'.repeat(2000));
+  for (let i = 0; i < 3; i++)
+    runHook('pre-read.js', { session_id: 'n', tool_name: 'Read', tool_input: { file_path: f } }, e);
+
+  const { spawnSync } = require('child_process');
+  const out = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'stats.js')],
+    { env: { ...process.env, CLAUDE_PLUGIN_DATA: d }, encoding: 'utf8' }).stdout;
+  assert.match(out, /spill-read\s+1/);
+  assert.match(out, /deny\s+1/);
+  assert.match(out, /Redundant reads blocked\s+~500/);
+  assert.match(out, /read back from spill\s+~1000/);
+});

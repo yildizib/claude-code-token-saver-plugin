@@ -42,7 +42,8 @@ run('pre-read', (input) => {
 
   if (count >= denyAfter) {
     // Do not bump the counter further; keep denying consistently.
-    log({ hook: 'pre-read', session: input.session_id, action: 'deny', file, count });
+    const avoidedChars = ti.limit ? Math.min(st.size, ti.limit * 80) : st.size;
+    log({ hook: 'pre-read', session: input.session_id, action: 'deny', file, count, avoidedChars });
     emit({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',

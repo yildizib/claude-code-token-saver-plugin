@@ -9,9 +9,9 @@ All settings are environment variables, read by each hook process. Set them in y
 | `TOKEN_SAVER_READ_GUARD` | `1` | `0` disables the redundant-read guard. |
 | `TOKEN_SAVER_READ_DENY_AFTER` | `3` | Deny the Nth identical read of an unchanged file. Minimum 3; the read before it gets a nudge. |
 | `TOKEN_SAVER_TRUNCATE` | `1` | `0` disables Bash output truncation. |
-| `TOKEN_SAVER_BASH_MAX_CHARS` | `30000` | Truncate only when `stdout` is longer than this. |
-| `TOKEN_SAVER_BASH_HEAD_CHARS` | `8000` | Characters kept from the start. |
-| `TOKEN_SAVER_BASH_TAIL_CHARS` | `12000` | Characters kept from the end (errors usually appear last). |
+| `TOKEN_SAVER_BASH_MAX_CHARS` | `12000` | Truncate only when `stdout` is longer than this. |
+| `TOKEN_SAVER_BASH_HEAD_CHARS` | `3000` | Characters kept from the start. |
+| `TOKEN_SAVER_BASH_TAIL_CHARS` | `6000` | Characters kept from the end (errors usually appear last). |
 | `TOKEN_SAVER_BUDGET_WARN` | `1` | `0` disables budget warnings. |
 | `TOKEN_SAVER_BUDGET_TOKENS` | `150000` | Budget used for the 70% and 90% warnings. `0` disables warnings. |
 
@@ -22,6 +22,17 @@ All settings are environment variables, read by each hook process. Set them in y
 - `state-<session>.json`: per-session read history and budget estimate.
 - Full Bash outputs: `<scratchpad_dir>/token-saver/bash-*.txt` when Claude Code provides a scratchpad directory, otherwise `<data dir>/spill/token-saver/`.
 - State and spill files older than 7 days are pruned at `SessionStart`.
+
+## Measuring savings
+
+`node scripts/stats.js` (with `CLAUDE_PLUGIN_DATA` pointing at the plugin data directory) reports, in chars/4 estimated tokens:
+
+- gross tokens removed by Bash truncation,
+- tokens the model read back from spill files (subtracted, because that spends the savings again),
+- net truncation savings,
+- an upper bound for redundant reads that were blocked.
+
+These are heuristics. For ground truth, run the same task with and without `TOKEN_SAVER_DISABLE=1` and compare real token usage.
 
 ## Tuning advice
 

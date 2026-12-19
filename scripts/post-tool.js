@@ -48,6 +48,19 @@ run('post-tool', (input) => {
   const out = { hookEventName: 'PostToolUse' };
   let changed = false;
 
+  // 0) Net-savings accounting: any tool call that touches one of our spill files
+  //    means the model went back for omitted output, which eats into the savings.
+  try {
+    if (/token-saver[\\/]bash-/.test(JSON.stringify(input.tool_input || {}))) {
+      log({
+        hook: 'post-tool', session: input.session_id, action: 'spill-read',
+        tool: input.tool_name, chars: measure(response),
+      });
+    }
+  } catch {
+    /* accounting must never break the hook */
+  }
+
   // 1) Bash truncation
   if (
     input.tool_name === 'Bash' &&
@@ -57,9 +70,9 @@ run('post-tool', (input) => {
     !response.isImage
   ) {
     const t = truncateText(response.stdout, {
-      maxChars: envInt('TOKEN_SAVER_BASH_MAX_CHARS', 30000),
-      headChars: envInt('TOKEN_SAVER_BASH_HEAD_CHARS', 8000),
-      tailChars: envInt('TOKEN_SAVER_BASH_TAIL_CHARS', 12000),
+      maxChars: envInt('TOKEN_SAVER_BASH_MAX_CHARS', 12000),
+      headChars: envInt('TOKEN_SAVER_BASH_HEAD_CHARS', 3000),
+      tailChars: envInt('TOKEN_SAVER_BASH_TAIL_CHARS', 6000),
     });
     if (t) {
       let spill = null;

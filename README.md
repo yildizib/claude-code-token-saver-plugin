@@ -13,7 +13,7 @@ Conservative, **recoverable** token savings for Claude Code (CLI and the desktop
 | Feature | Hook | Behavior |
 |---|---|---|
 | **Redundant-read guard** | `PreToolUse(Read)` | Tracks identical reads (same path, offset, limit) of an *unchanged* file. 1st read: allowed. 2nd: allowed with a nudge. 3rd and later: denied with an explanation (use Grep, or a different range). Editing the file, compaction or `/clear` re-allows reading. |
-| **Bash output truncation** | `PostToolUse(Bash)` | If `stdout` exceeds 30,000 chars, keeps the head and tail, saves the **full output to disk**, and inserts an explicit marker with the omitted size, the file path and any error/fail/warning lines from the omitted part. `stderr` is never touched. If the file cannot be written, the output is left intact. |
+| **Bash output truncation** | `PostToolUse(Bash)` | If `stdout` exceeds 12,000 chars, keeps the head and tail, saves the **full output to disk**, and inserts an explicit marker with the omitted size, the file path and any error/fail/warning lines from the omitted part. `stderr` is never touched. If the file cannot be written, the output is left intact. |
 | **Context budget warning** | `PostToolUse(*)` | Keeps a rough running estimate of tool output volume and warns once at 70% and once at 90% of a budget (default 150k tokens). It is a heuristic lower bound, not an exact count. |
 | **State hygiene** | `SessionStart` | Resets state on `startup`, `clear` and `compact`; prunes files older than 7 days. Injects no context. |
 
@@ -27,7 +27,7 @@ Conservative, **recoverable** token savings for Claude Code (CLI and the desktop
 ### Safety properties
 
 - **Fail-open:** any error, bad input or missing file means exit 0 and no output. The plugin cannot block a session.
-- **Auditable:** every intervention is appended to `log.jsonl` in the plugin data directory (`npm run stats` summarizes it).
+- **Auditable:** every intervention is appended to `log.jsonl` in the plugin data directory (``npm run stats` summarizes it, including net savings after read-backs).
 - **Kill switch:** `TOKEN_SAVER_DISABLE=1` turns every hook off.
 - **Zero dependencies**, Node.js 18+ only.
 
@@ -85,7 +85,7 @@ Claude Code (CLI ve masaüstü uygulamasındaki Code sekmesi) için temkinli ve 
 | Özellik | Hook | Davranış |
 |---|---|---|
 | **Gereksiz tekrar-okuma koruması** | `PreToolUse(Read)` | Değişmemiş bir dosyanın aynı okumasını (aynı yol, offset, limit) sayar. 1. okuma serbest, 2. okuma uyarıyla serbest, 3. ve sonrası açıklamayla reddedilir (Grep veya farklı aralık kullan). Dosya değişirse, compact veya `/clear` olursa tekrar serbest kalır. |
-| **Bash çıktısı kırpma** | `PostToolUse(Bash)` | `stdout` 30.000 karakteri aşarsa baş ve sonu tutar, **tam çıktıyı diske kaydeder** ve atlanan miktarı, dosya yolunu ve atlanan bölümdeki error/fail/warning satırlarını içeren açık bir işaret ekler. `stderr`'e dokunulmaz. Dosya yazılamazsa çıktı olduğu gibi bırakılır. |
+| **Bash çıktısı kırpma** | `PostToolUse(Bash)` | `stdout` 12.000 karakteri aşarsa baş ve sonu tutar, **tam çıktıyı diske kaydeder** ve atlanan miktarı, dosya yolunu ve atlanan bölümdeki error/fail/warning satırlarını içeren açık bir işaret ekler. `stderr`'e dokunulmaz. Dosya yazılamazsa çıktı olduğu gibi bırakılır. |
 | **Context bütçe uyarısı** | `PostToolUse(*)` | Tool çıktı hacminin kaba bir tahminini tutar; bütçenin (varsayılan 150k token) %70 ve %90'ında bir kez uyarır. Kesin sayım değil, alt sınır niteliğinde bir tahmindir. |
 | **Durum temizliği** | `SessionStart` | `startup`, `clear` ve `compact` olaylarında durumu sıfırlar; 7 günden eski dosyaları siler. Context'e hiçbir şey eklemez. |
 
@@ -99,7 +99,7 @@ Claude Code (CLI ve masaüstü uygulamasındaki Code sekmesi) için temkinli ve 
 ### Güvenlik özellikleri
 
 - **Fail-open:** herhangi bir hata, bozuk girdi veya eksik dosya durumunda çıkış kodu 0 ve çıktı yok. Plugin bir oturumu bloklayamaz.
-- **Denetlenebilir:** her müdahale, plugin veri dizinindeki `log.jsonl` dosyasına eklenir (`npm run stats` özetler).
+- **Denetlenebilir:** her müdahale, plugin veri dizinindeki `log.jsonl` dosyasına eklenir (`npm run stats` özetler, geri okumalar düşüldükten sonraki net tasarruf dahil).
 - **Acil kapatma:** `TOKEN_SAVER_DISABLE=1` tüm hook'ları kapatır.
 - **Sıfır bağımlılık**, yalnızca Node.js 18+.
 

@@ -36,9 +36,13 @@ Reduce token use in Claude Code sessions **without degrading the model's decisio
 | Read guard denies only on the 3rd identical read of an unchanged file | One repeat is common and harmless; two repeats of the same unchanged content are almost certainly waste. Reads with other offsets or limits are distinct. |
 | State resets on compact and clear | After compaction earlier content is gone from context, so re-reading is legitimate. |
 | Budget warning is advisory (`additionalContext`) | The estimate is a heuristic. It must never block work. |
-| Head 8k + tail 12k | Errors and summaries are usually at the end; the start shows context. |
+| Truncate above 12k chars; head 3k + tail 6k | Claude Code already caps Bash output itself (about 30k chars; larger output is persisted to a file and only a ~2 KB head preview is shown). A 30k threshold therefore never fired. At 12k our truncation adds value by keeping the tail and error-like lines, which the built-in preview drops. |
 | Spill to `scratchpad_dir` when provided | Claude can read it without extra permission prompts. |
 | Node.js, no dependencies | Hooks run on every call, so startup time and supply-chain surface matter. |
+
+## Measuring savings
+
+The audit log records truncations (original and kept size), blocked reads (file size avoided) and every access to a spill file (`spill-read`). `stats.js` reports gross savings, subtracts spill read-backs to get net savings, and states clearly that all figures are chars/4 heuristics.
 
 ## Known limitations
 
