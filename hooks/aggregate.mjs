@@ -30,6 +30,7 @@ export function summarize(entries) {
     recent: [], // biggest-first later; here in log order
     // read guard
     readBlocks: 0, avoidedChars: 0, nudges: 0, budgetWarns: 0, sessions: 0,
+    autoCompacts: 0, autoCompactWarns: 0,
   };
   const method = (name, chars) => {
     const m = s.byMethod[name] || (s.byMethod[name] = { count: 0, chars: 0 });
@@ -86,6 +87,12 @@ export function summarize(entries) {
         break;
       case 'nudge':
         s.nudges++;
+        break;
+      case 'auto-compact':
+        s.autoCompacts++;
+        break;
+      case 'auto-compact-warn':
+        s.autoCompactWarns++;
         break;
       case 'budget-warn':
         s.budgetWarns++;
@@ -287,7 +294,8 @@ export function renderScope(title, x) {
     (e) => `${e.tool || 'Bash'} ${sizeChange(e.seenChars, e.sentChars)} via ${e.methods.join('+')}`
   );
   if (ev.length) lines.push(`${pad('Biggest')}${ev.join('  |  ')}`);
-  lines.push(`${pad('Events')}${x.compressions} compressions · ${x.readBlocks} blocked reads · ${x.nudges} nudges · ${x.budgetWarns} budget warnings`);
+  lines.push(`${pad('Events')}${x.compressions} compressions · ${x.readBlocks} blocked reads · ${x.nudges} nudges · ${x.budgetWarns} budget warnings` +
+      (x.autoCompacts || x.autoCompactWarns ? ` · ${x.autoCompacts} auto-compacts · ${x.autoCompactWarns} context warnings` : ''));
   return lines;
 }
 

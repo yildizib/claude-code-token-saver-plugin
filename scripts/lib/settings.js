@@ -62,4 +62,27 @@ function status() {
   });
 }
 
-module.exports = { FEATURES, feature, setFeature, status };
+// ---- context auto-action: when the window is this full, compact (or just warn) ----
+
+const CONTEXT_DEFAULTS = { enabled: true, threshold: 70, mode: 'compact' };
+
+function contextConfig() {
+  const c = load().context || {};
+  const threshold = Number.isFinite(c.threshold) && c.threshold >= 30 && c.threshold <= 95 ? c.threshold : CONTEXT_DEFAULTS.threshold;
+  const mode = c.mode === 'warn' ? 'warn' : CONTEXT_DEFAULTS.mode;
+  let enabled = c.enabled === undefined ? CONTEXT_DEFAULTS.enabled : !!c.enabled;
+  const v = process.env.TOKEN_SAVER_CONTEXT;
+  const forced = v !== undefined && v !== '';
+  if (forced) enabled = !(v === '0' || v.toLowerCase() === 'false');
+  return { enabled, threshold, mode, forced };
+}
+
+function setContext(patch) {
+  const s = load();
+  s.context = { ...CONTEXT_DEFAULTS, ...(s.context || {}), ...patch };
+  const tmp = `${file()}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(s, null, 2));
+  fs.renameSync(tmp, file());
+}
+
+module.exports = { FEATURES, CONTEXT_DEFAULTS, feature, setFeature, status, contextConfig, setContext };

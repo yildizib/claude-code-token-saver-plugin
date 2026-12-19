@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Context auto-compact** (on by default, 70%): the side-panel module reads the real context fill after each main-conversation turn and compacts (with instructions that keep goal, changed files, decisions and next steps) when it reaches the threshold; `warn` mode only shows a notice. Fires once per crossing, re-arms 10 points lower, 5-minute cooldown, never clears. `/token-saver context 0.65|warn|compact|on|off`, `TOKEN_SAVER_CONTEXT=0`. Counted in the report as auto-compacts.
 - **Read: changed lines only** (switch `delta`, on by default): a full re-read of a changed file that was read in full before returns only the changed regions; a Read whose start/end is already in context is narrowed to the new lines (repeat the same Read to get everything). Never applied to subagents, explicit `offset`/`limit` reads (delta) or another transcript.
 - **Runtime switches**: `/token-saver status` and `/token-saver <feature> open|close` (`delta`, `dedup`, `format`, `truncate`, `guard`) via `scripts/mode.js` and `settings.json`; environment variables take precedence.
 - **Repeat-output detection** for Bash (`TOKEN_SAVER_DEDUP=0` disables it): an identical output (2000+ chars) already in the session's context is replaced by a short pointer to the earlier call. Lossless in information, reset on `/clear` and `/compact`, never applied to subagent results.

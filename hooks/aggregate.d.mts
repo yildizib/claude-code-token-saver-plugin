@@ -6,7 +6,7 @@ export type Summary = {
   recent: { ts?: string; tool?: string; seenChars: number; sentChars: number; methods: string[]; spill?: string }[];
   readBlocks: number; avoidedChars: number; nudges: number; budgetWarns: number; sessions: number;
   grossTokens: number; readBackTokens: number; truncationNetTokens: number;
-  blockedReadTokens: number; totalNetTokens: number; seenTokens: number; sentTokens: number;
+  autoCompacts: number; autoCompactWarns: number; blockedReadTokens: number; totalNetTokens: number; seenTokens: number; sentTokens: number;
   outputReducedPercent: number | null;
   methods: { method: string; count: number; tokens: number }[];
 };

@@ -1,6 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
+import { COMPACT_INSTRUCTIONS, decide, parseConfig } from './autocompact.mjs'
+import type { ContextState } from './autocompact.mjs'
+
 import {
   formatPercent,
   formatTokens,
@@ -89,6 +92,75 @@ async function scan($: any) {
   }
 }
 
+// ---- context auto-action: compact (or warn) when the window gets this full ----
+
+let ctxState: ContextState = { armed: true, lastAt: 0 }
+let ctxBusy = false
+
+async function logEvent($: any, action: string, data: Record<string, unknown>) {
+  try {
+    await $.process.run(['node', `${$.plugin.root}/scripts/log-event.js`, action, JSON.stringify(data)], {
+      env: await $.process.hookEnv(),
+    })
+  } catch {
+    /* best effort */
+  }
+}
+
+async function contextAction($: any) {
+  if (ctxBusy) return
+  ctxBusy = true
+  try {
+    const who = await ids($)
+    let text = ''
+    try {
+      if (who.dataDir) text = await $.fs.read(`${who.dataDir}/settings.json`)
+    } catch {
+      /* no settings yet: defaults */
+    }
+    const cfg = parseConfig(text, await $.env.get('TOKEN_SAVER_CONTEXT'))
+    const { context } = await $.session.usage()
+    const percent: number | undefined = context.percent
+    const { action, state } = decide(percent, cfg, ctxState, Date.now())
+    ctxState = state
+    if (action === 'none') return
+
+    const now = `${percent}% of the context window`
+    if (action === 'warn') {
+      $.ui.toast(`token-saver: context is ${now}. Consider /compact at a good stopping point.`)
+      await logEvent($, 'auto-compact-warn', { percent, threshold: cfg.threshold, mode: cfg.mode })
+      return
+    }
+
+    $.ui.toast(`token-saver: context is ${now}, compacting (switch off: /token-saver context off)`)
+    // The turn that just ended may still be settling: retry a few times.
+    let lastError = ''
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await $.clock.sleep(1500 * (attempt + 1))
+      try {
+        const r: any = await $.session.compact({ instructions: COMPACT_INSTRUCTIONS })
+        if (r && 'skip' in r) {
+          lastError = 'skipped by another hook'
+          break
+        }
+        await logEvent($, 'auto-compact', {
+          percent, threshold: cfg.threshold, mode: cfg.mode,
+          tokensBefore: r?.tokensBefore, tokensAfter: r?.tokensAfter,
+        })
+        return
+      } catch (err) {
+        lastError = String(err)
+      }
+    }
+    ctxState = { armed: true, lastAt: Date.now() - 4 * 60 * 1000 } // try again in about a minute
+    await logEvent($, 'auto-compact-failed', { percent, threshold: cfg.threshold, mode: cfg.mode, error: lastError })
+  } catch {
+    /* never disturb the session */
+  } finally {
+    ctxBusy = false
+  }
+}
+
 let ticks = 0
 
 export const register: Register = on => {
@@ -110,12 +182,19 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // Between turns, on the main conversation only.
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId === undefined && !e.isAborted) void contextAction($)
+    return next(e)
+  })
+
   on('command.run', { command: 'token-saver' }, async ($, e) => {
     const words = e.args.trim().toLowerCase().split(/\s+/).filter(Boolean)
     const arg = words.join(' ')
     // /token-saver status | /token-saver <feature> open|close  (see scripts/mode.js)
     const [first = '', second = ''] = words
-    if (first === 'status' || (words.length === 2 && /^[a-z]+$/.test(first) && /^(open|close|on|off|status)$/.test(second))) {
+    const safe = words.length <= 3 && words.every(w => /^[a-z0-9.%]+$/.test(w))
+    if (safe && (first === 'status' || first === 'context' || (words.length === 2 && /^[a-z]+$/.test(first) && /^(open|close|on|off|status)$/.test(second)))) {
       try {
         const r = await $.process.run(['node', `${$.plugin.root}/scripts/mode.js`, ...words], {
           env: await $.process.hookEnv(),
@@ -127,7 +206,7 @@ export const register: Register = on => {
     }
     if (arg !== '' && arg !== 'stats' && arg !== 'panel') {
       return {
-        text: 'Usage: /token-saver stats | status | <feature> open|close   (features: delta, dedup, format, truncate, guard)',
+        text: 'Usage: /token-saver stats | status | <feature> open|close | context 0.70 [compact|warn|off]   (features: delta, dedup, format, truncate, guard)',
       }
     }
     await $.ui.open({ id: PANE, title: 'Token Saver' })

@@ -12,6 +12,7 @@ All settings are environment variables, read by each hook process. Set them in y
 | `TOKEN_SAVER_FORMAT` | `1` | `0` disables only the format-aware steps (JSON minify, log folding); head/tail truncation stays. |
 | `TOKEN_SAVER_DEDUP` | `1` | `0` disables repeat-output detection: an identical Bash output (>= `TOKEN_SAVER_DEDUP_MIN_CHARS`, default `2000`) seen earlier in the same session and transcript is replaced by a pointer to it. Never applied to subagent results. |
 | `TOKEN_SAVER_READ_DELTA` | `1` | `0` disables Read changed-lines-only re-reads and overlap trimming. Also switchable at runtime: `/token-saver delta open|close` (stored in `settings.json` in the plugin data dir; the environment variable wins). |
+| `TOKEN_SAVER_CONTEXT` | on | `0` forces the context auto-compact off. Runtime settings: `/token-saver context 0.70` (threshold, 30-95%), `context compact`/`warn` (action), `context on`/`off`; stored in `settings.json`. Defaults: on, 70%, compact. |
 | `TOKEN_SAVER_BASH_MAX_CHARS` | `12000` | Truncate only when `stdout` is longer than this. |
 | `TOKEN_SAVER_BASH_HEAD_CHARS` | `3000` | Characters kept from the start. |
 | `TOKEN_SAVER_BASH_TAIL_CHARS` | `6000` | Characters kept from the end (errors usually appear last). |
