@@ -114,8 +114,10 @@ run('post-tool', (input) => {
         `token-saver: tool output so far is roughly ${estTokens} tokens (heuristic, excludes your own messages), ` +
         `${pct}% of the ${budgetTokens}-token budget. ` +
         (pct >= 90
-          ? 'Finish the current subtask, then suggest /compact or a fresh session to the user.'
-          : 'Prefer targeted reads and searches from here on.');
+          ? 'Finish the current subtask, then suggest /compact (or /clear if the next task is unrelated) to the user. ' +
+            'Delegate any further broad exploration to a subagent.'
+          : 'Prefer Grep plus targeted offset/limit reads, and delegate broad exploration to a subagent so only its ' +
+            'conclusion enters this context. Avoid switching model mid-session (it breaks the prompt cache).');
       changed = true;
       log({ hook: 'post-tool', session: input.session_id, action: 'budget-warn', pct, estTokens });
     }

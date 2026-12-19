@@ -15,6 +15,7 @@ Conservative, **recoverable** token savings for Claude Code (CLI and the desktop
 | **Redundant-read guard** | `PreToolUse(Read)` | Tracks identical reads (same path, offset, limit) of an *unchanged* file. 1st read: allowed. 2nd: allowed with a nudge. 3rd and later: denied with an explanation (use Grep, or a different range). Editing the file, compaction or `/clear` re-allows reading. |
 | **Bash output truncation** | `PostToolUse(Bash)` | If `stdout` exceeds 12,000 chars, keeps the head and tail, saves the **full output to disk**, and inserts an explicit marker with the omitted size, the file path and any error/fail/warning lines from the omitted part. `stderr` is never touched. If the file cannot be written, the output is left intact. |
 | **Context budget warning** | `PostToolUse(*)` | Keeps a rough running estimate of tool output volume and warns once at 70% and once at 90% of a budget (default 150k tokens). It is a heuristic lower bound, not an exact count. |
+| **Usage guide (skill)** | skill | `token-saving-guide`: low-risk habits (subagents for noisy exploration, `/clear` between tasks, keeping the prompt cache intact). Loaded on demand, and referenced by budget warnings. |
 | **State hygiene** | `SessionStart` | Resets state on `startup`, `clear` and `compact`; prunes files older than 7 days. Injects no context. |
 
 ### What it deliberately does **not** do
@@ -87,6 +88,7 @@ Claude Code (CLI ve masaüstü uygulamasındaki Code sekmesi) için temkinli ve 
 | **Gereksiz tekrar-okuma koruması** | `PreToolUse(Read)` | Değişmemiş bir dosyanın aynı okumasını (aynı yol, offset, limit) sayar. 1. okuma serbest, 2. okuma uyarıyla serbest, 3. ve sonrası açıklamayla reddedilir (Grep veya farklı aralık kullan). Dosya değişirse, compact veya `/clear` olursa tekrar serbest kalır. |
 | **Bash çıktısı kırpma** | `PostToolUse(Bash)` | `stdout` 12.000 karakteri aşarsa baş ve sonu tutar, **tam çıktıyı diske kaydeder** ve atlanan miktarı, dosya yolunu ve atlanan bölümdeki error/fail/warning satırlarını içeren açık bir işaret ekler. `stderr`'e dokunulmaz. Dosya yazılamazsa çıktı olduğu gibi bırakılır. |
 | **Context bütçe uyarısı** | `PostToolUse(*)` | Tool çıktı hacminin kaba bir tahminini tutar; bütçenin (varsayılan 150k token) %70 ve %90'ında bir kez uyarır. Kesin sayım değil, alt sınır niteliğinde bir tahmindir. |
+| **Kullanım rehberi (skill)** | skill | `token-saving-guide`: düşük riskli alışkanlıklar (gürültülü keşif için subagent, görevler arası `/clear`, prompt önbelleğini bozmamak). İhtiyaç olunca yüklenir. |
 | **Durum temizliği** | `SessionStart` | `startup`, `clear` ve `compact` olaylarında durumu sıfırlar; 7 günden eski dosyaları siler. Context'e hiçbir şey eklemez. |
 
 ### Bilerek **yapmadıkları**

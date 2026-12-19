@@ -44,6 +44,10 @@ Reduce token use in Claude Code sessions **without degrading the model's decisio
 
 The audit log records truncations (original and kept size), blocked reads (file size avoided) and every access to a spill file (`spill-read`). `stats.js` reports gross savings, subtracts spill read-backs to get net savings, and states clearly that all figures are chars/4 heuristics.
 
+## Behavioral guidance
+
+Research (JetBrains' observation-masking study, Anthropic's context-management guidance) suggests the largest safe wins are behavioral: keep noisy exploration in subagents, reset context between tasks, and do not break the prompt cache. Hooks cannot mask old tool output retroactively, so this guidance ships as a skill and as text in budget warnings instead of as automation.
+
 ## Known limitations
 
 - Parallel tool calls can race on the state file. The worst case is an inaccurate counter, never an error.
