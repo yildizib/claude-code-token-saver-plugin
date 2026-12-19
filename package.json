@@ -1,6 +1,6 @@
 {
   "name": "claude-code-token-saver-plugin",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Conservative, recoverable token savings for Claude Code",
   "license": "MIT",
