@@ -6,11 +6,18 @@
  * Only known actions are accepted.
  */
 const { log } = require('./lib/common');
+const adaptive = require('./lib/adaptive');
 
 const ACTIONS = new Set(['auto-compact', 'auto-compact-warn', 'auto-compact-failed']);
 try {
   const [action, json] = process.argv.slice(2);
-  if (ACTIONS.has(action)) {
+  if (action === 'context-fill') {
+    // not an audit entry: the current fill, for the adaptive truncation limits
+    const data = json ? JSON.parse(json) : {};
+    if (process.env.CLAUDE_CODE_SESSION_ID && Number.isFinite(data.percent)) {
+      adaptive.writeFill(process.env.CLAUDE_CODE_SESSION_ID, data.percent);
+    }
+  } else if (ACTIONS.has(action)) {
     const data = json ? JSON.parse(json) : {};
     const keep = {};
     for (const k of ['percent', 'threshold', 'mode', 'tokensBefore', 'tokensAfter', 'error']) {

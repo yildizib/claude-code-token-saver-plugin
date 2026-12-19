@@ -12,6 +12,7 @@ const FEATURES = {
   dedup: { env: 'TOKEN_SAVER_DEDUP', what: 'Bash: pointer instead of an identical repeated output' },
   format: { env: 'TOKEN_SAVER_FORMAT', what: 'Bash: JSON minify and log folding' },
   truncate: { env: 'TOKEN_SAVER_TRUNCATE', what: 'Bash: all output compression incl. head/tail truncation' },
+  adaptive: { env: 'TOKEN_SAVER_ADAPTIVE', what: 'Bash: smaller truncation limits as the context window fills' },
   guard: { env: 'TOKEN_SAVER_READ_GUARD', what: 'Read: block identical unchanged re-reads' },
 };
 

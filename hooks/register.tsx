@@ -121,6 +121,8 @@ async function contextAction($: any) {
     const cfg = parseConfig(text, await $.env.get('TOKEN_SAVER_CONTEXT'))
     const { context } = await $.session.usage()
     const percent: number | undefined = context.percent
+    // Tell the command hooks how full the window is (adaptive truncation limits).
+    if (typeof percent === 'number') await logEvent($, 'context-fill', { percent })
     const { action, state } = decide(percent, cfg, ctxState, Date.now())
     ctxState = state
     if (action === 'none') return
@@ -206,7 +208,7 @@ export const register: Register = on => {
     }
     if (arg !== '' && arg !== 'stats' && arg !== 'panel') {
       return {
-        text: 'Usage: /token-saver stats | status | <feature> open|close | context 0.70 [compact|warn|off]   (features: delta, dedup, format, truncate, guard)',
+        text: 'Usage: /token-saver stats | status | <feature> open|close | context 0.70 [compact|warn|off]   (features: delta, dedup, format, truncate, adaptive, guard)',
       }
     }
     await $.ui.open({ id: PANE, title: 'Token Saver' })

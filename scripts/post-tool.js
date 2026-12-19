@@ -19,6 +19,7 @@ const { truncateText, buildMarker } = require('./lib/truncate');
 const { minifyJson, foldLogs, foldNote } = require('./lib/format');
 const { feature } = require('./lib/settings');
 const rd = require('./lib/readdelta');
+const adaptive = require('./lib/adaptive');
 
 function spillDir(input) {
   // scratchpad_dir (when provided) is permission-free for Claude to read.
@@ -67,6 +68,7 @@ run('post-tool', (input) => {
   const fp = fingerprint(response, seenChars);
   let steps = null; // [[method, charsSaved, lossless]] when we changed this result
   let spill = null;
+  let adaptiveNote = null; // set when the context fill shrank this call's limits
 
   // 0) Net-savings accounting: any tool call that touches one of our spill files
   //    means the model went back for omitted output, which eats into the savings.
@@ -130,11 +132,17 @@ run('post-tool', (input) => {
           if (folded) text = folded.text;
         }
       }
+      // The fuller the context window, the smaller an output may be. Explicit limits win.
+      const explicit = ['TOKEN_SAVER_BASH_MAX_CHARS', 'TOKEN_SAVER_BASH_HEAD_CHARS', 'TOKEN_SAVER_BASH_TAIL_CHARS']
+        .some((k) => process.env[k] !== undefined && process.env[k] !== '');
+      const fill = feature('adaptive') && !explicit ? adaptive.readFill(input.session_id) : undefined;
+      const scale = adaptive.factor(fill);
       const t = truncateText(text, {
-        maxChars: envInt('TOKEN_SAVER_BASH_MAX_CHARS', 12000),
-        headChars: envInt('TOKEN_SAVER_BASH_HEAD_CHARS', 3000),
-        tailChars: envInt('TOKEN_SAVER_BASH_TAIL_CHARS', 6000),
+        maxChars: Math.round(envInt('TOKEN_SAVER_BASH_MAX_CHARS', 12000) * scale),
+        headChars: Math.round(envInt('TOKEN_SAVER_BASH_HEAD_CHARS', 3000) * scale),
+        tailChars: Math.round(envInt('TOKEN_SAVER_BASH_TAIL_CHARS', 6000) * scale),
       });
+      if (scale < 1) adaptiveNote = { fill, maxChars: Math.round(12000 * scale) };
 
       const lossy = !!(folded || t);
       if (lossy) {
@@ -233,6 +241,7 @@ run('post-tool', (input) => {
       hook: 'post-tool', session: input.session_id, action: 'tool', tool: input.tool_name,
       chars: seenChars, sent: sentChars, ...(fp ? { h: fp } : {}),
       ...(steps ? { steps, spill: steps.some((x) => !x[2]) ? spill : undefined } : {}),
+      ...(steps && adaptiveNote ? { fill: adaptiveNote.fill, lim: adaptiveNote.maxChars } : {}),
     });
   } catch {
     /* accounting must never break the hook */

@@ -37,6 +37,7 @@ run('session-start', (input) => {
   if (['startup', 'clear', 'compact'].includes(input.source)) {
     state.reset(input.session_id);
     require('./lib/readdelta').dropSnapshots(input.session_id);
+    require('./lib/adaptive').clearFill(); // the fill of the old context no longer applies
     log({ hook: 'session-start', session: input.session_id, action: 'reset', source: input.source });
   }
   const dir = dataDir();
