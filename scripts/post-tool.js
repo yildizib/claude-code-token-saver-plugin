@@ -17,6 +17,8 @@ const { envInt, envBool, emit, log, run, dataDir, safeId } = require('./lib/comm
 const state = require('./lib/state');
 const { truncateText, buildMarker } = require('./lib/truncate');
 const { minifyJson, foldLogs, foldNote } = require('./lib/format');
+const { feature } = require('./lib/settings');
+const rd = require('./lib/readdelta');
 
 function spillDir(input) {
   // scratchpad_dir (when provided) is permission-free for Claude to read.
@@ -70,7 +72,7 @@ run('post-tool', (input) => {
   // 1) Bash output: lossless JSON minify, log folding, then head/tail truncation.
   if (
     input.tool_name === 'Bash' &&
-    envBool('TOKEN_SAVER_TRUNCATE', true) &&
+    feature('truncate') &&
     response && typeof response === 'object' &&
     typeof response.stdout === 'string' &&
     !response.isImage
@@ -79,7 +81,7 @@ run('post-tool', (input) => {
     // Identical output seen earlier in this session (state resets on /clear and /compact):
     // the model already has it above, so say so instead of sending it again.
     let dedupNote = null;
-    if (envBool('TOKEN_SAVER_DEDUP', true) && !input.agent_id && original.length >= envInt('TOKEN_SAVER_DEDUP_MIN_CHARS', 2000)) {
+    if (feature('dedup') && !input.agent_id && original.length >= envInt('TOKEN_SAVER_DEDUP_MIN_CHARS', 2000)) {
       const ds = state.load(input.session_id);
       const hash = crypto.createHash('sha1').update(original).digest('hex').slice(0, 16);
       const prev = ds.outputs[hash];
@@ -104,7 +106,7 @@ run('post-tool', (input) => {
       changed = true;
       steps = [['dedup', original.length - dedupNote.length, true]];
     } else {
-      const formatOn = envBool('TOKEN_SAVER_FORMAT', true);
+      const formatOn = feature('format');
       let text = original;
       let minified = null;
       let folded = null;
@@ -158,6 +160,58 @@ run('post-tool', (input) => {
         }
       }
     }
+  }
+
+  // 1a) Read: remember which lines are in the context; for a re-read of a changed file that
+  //     was read in full before, send only the changed regions.
+  try {
+    const f = response && typeof response === 'object' && response.file;
+    if (
+      input.tool_name === 'Read' && feature('delta') && !input.agent_id &&
+      f && typeof f.content === 'string' && typeof f.filePath === 'string' &&
+      Number.isInteger(f.startLine) && Number.isInteger(f.numLines) && Number.isInteger(f.totalLines)
+    ) {
+      const st = fs.statSync(f.filePath);
+      const tp = input.transcript_path || null;
+      const ti = input.tool_input || {};
+      const isFull = ti.offset === undefined && ti.limit === undefined && f.startLine === 1 && f.numLines === f.totalLines;
+      const s = state.load(input.session_id);
+      const prev = s.files[f.filePath];
+      const same = prev && prev.mtimeMs === st.mtimeMs && prev.size === st.size && prev.transcript === tp;
+      const range = [f.startLine, f.startLine + Math.max(1, f.numLines) - 1];
+
+      if (!same && prev && prev.full && prev.transcript === tp && isFull) {
+        const old = rd.loadSnapshot(input.session_id, f.filePath);
+        const d = old === null ? null : rd.diffLines(old, f.content);
+        if (d) {
+          const text = rd.renderDelta(f.filePath, f.totalLines, d);
+          if (text.length < f.content.length * 0.5) {
+            steps = [['read-delta', f.content.length - text.length, true]];
+            response = { ...response, file: { ...f, content: text, numLines: text.split('\n').length, startLine: 1 } };
+            out.updatedToolOutput = response;
+            changed = true;
+          }
+        }
+      }
+      s.files[f.filePath] = same
+        ? { ...prev, ranges: rd.addRange(prev.ranges, range[0], range[1]), full: prev.full || isFull,
+            avgLine: f.content.length / Math.max(1, f.numLines) }
+        : { mtimeMs: st.mtimeMs, size: st.size, transcript: tp, ranges: [range], full: isFull,
+            avgLine: f.content.length / Math.max(1, f.numLines) };
+      if (isFull && (!same || !prev.full)) {
+        try {
+          if (!rd.saveSnapshot(input.session_id, f.filePath, f.content)) s.files[f.filePath].full = false;
+        } catch {
+          s.files[f.filePath].full = false;
+        }
+      }
+      // bound the state size
+      const keys = Object.keys(s.files);
+      if (keys.length > 200) delete s.files[keys[0]];
+      state.save(input.session_id, s);
+    }
+  } catch {
+    /* read tracking must never break the hook */
   }
 
   // 1b) One audit entry per tool call: how big the result was, how big what we sent is.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Read: changed lines only** (switch `delta`, on by default): a full re-read of a changed file that was read in full before returns only the changed regions; a Read whose start/end is already in context is narrowed to the new lines (repeat the same Read to get everything). Never applied to subagents, explicit `offset`/`limit` reads (delta) or another transcript.
+- **Runtime switches**: `/token-saver status` and `/token-saver <feature> open|close` (`delta`, `dedup`, `format`, `truncate`, `guard`) via `scripts/mode.js` and `settings.json`; environment variables take precedence.
 - **Repeat-output detection** for Bash (`TOKEN_SAVER_DEDUP=0` disables it): an identical output (2000+ chars) already in the session's context is replaced by a short pointer to the earlier call. Lossless in information, reset on `/clear` and `/compact`, never applied to subagent results.
 - **Per-tool volume** in the stats report (`by tool` line).
 - **Format-aware compression** of Bash output (`TOKEN_SAVER_FORMAT=0` disables it): large JSON is minified exactly (lossless, no marker, no spill file); repetitive logs are folded (`line  [×N: ...]`), keeping error/warning lines in place and in order, with the full original saved to disk. Head/tail truncation still applies afterwards if the result is still huge.

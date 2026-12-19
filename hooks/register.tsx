@@ -111,9 +111,24 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'token-saver' }, async ($, e) => {
-    const arg = e.args.trim().toLowerCase()
+    const words = e.args.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    const arg = words.join(' ')
+    // /token-saver status | /token-saver <feature> open|close  (see scripts/mode.js)
+    const [first = '', second = ''] = words
+    if (first === 'status' || (words.length === 2 && /^[a-z]+$/.test(first) && /^(open|close|on|off|status)$/.test(second))) {
+      try {
+        const r = await $.process.run(['node', `${$.plugin.root}/scripts/mode.js`, ...words], {
+          env: await $.process.hookEnv(),
+        })
+        return { text: r.stdout.trim() || r.stderr.trim() || 'token-saver: no output' }
+      } catch (err) {
+        return { text: `token-saver: could not run mode.js (${String(err)})` }
+      }
+    }
     if (arg !== '' && arg !== 'stats' && arg !== 'panel') {
-      return { text: 'Usage: /token-saver stats  (opens the Token Saver side panel)' }
+      return {
+        text: 'Usage: /token-saver stats | status | <feature> open|close   (features: delta, dedup, format, truncate, guard)',
+      }
     }
     await $.ui.open({ id: PANE, title: 'Token Saver' })
     await scan($) // so the numbers below include Claude's current usage

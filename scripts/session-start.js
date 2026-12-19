@@ -36,8 +36,9 @@ function prune(dir, filter) {
 run('session-start', (input) => {
   if (['startup', 'clear', 'compact'].includes(input.source)) {
     state.reset(input.session_id);
+    require('./lib/readdelta').dropSnapshots(input.session_id);
     log({ hook: 'session-start', session: input.session_id, action: 'reset', source: input.source });
   }
   const dir = dataDir();
-  prune(dir, (n) => n.startsWith('state-') || n.startsWith('bash-'));
+  prune(dir, (n) => n.startsWith('state-') || n.startsWith('bash-') || /^[0-9a-f]{16}\.txt$/.test(n));
 });

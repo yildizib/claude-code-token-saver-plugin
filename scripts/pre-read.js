@@ -13,13 +13,18 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { envInt, envBool, emit, log, run } = require('./lib/common');
+const { envInt, emit, log, run } = require('./lib/common');
+const { feature } = require('./lib/settings');
+const rd = require('./lib/readdelta');
 const state = require('./lib/state');
 
 const SKIP_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.pdf', '.ipynb', '.svg']);
 
 run('pre-read', (input) => {
-  if (input.tool_name !== 'Read' || !envBool('TOKEN_SAVER_READ_GUARD', true)) return;
+  if (input.tool_name !== 'Read') return;
+  const guardOn = feature('guard');
+  const deltaOn = feature('delta') && !input.agent_id;
+  if (!guardOn && !deltaOn) return;
   const ti = input.tool_input || {};
   const file = ti.file_path;
   if (typeof file !== 'string' || !file) return;
@@ -40,7 +45,7 @@ run('pre-read', (input) => {
   const same = prev && prev.mtimeMs === st.mtimeMs && prev.size === st.size;
   const count = same ? prev.count + 1 : 1;
 
-  if (count >= denyAfter) {
+  if (guardOn && count >= denyAfter) {
     // Do not bump the counter further; keep denying consistently.
     const avoidedChars = ti.limit ? Math.min(st.size, ti.limit * 80) : st.size;
     log({ hook: 'pre-read', session: input.session_id, action: 'deny', file, count, avoidedChars });
@@ -57,19 +62,47 @@ run('pre-read', (input) => {
     });
     return;
   }
-
   s.reads[key] = { mtimeMs: st.mtimeMs, size: st.size, count };
+
+  const out = { hookEventName: 'PreToolUse' };
+  const notes = [];
+
+  if (guardOn && count === denyAfter - 1) {
+    log({ hook: 'pre-read', session: input.session_id, action: 'nudge', file, count });
+    notes.push(
+      `token-saver: ${file} was already read unchanged earlier in this context. ` +
+        'Prefer Grep or a targeted offset/limit read instead of re-reading it in full.'
+    );
+  }
+
+  // Lines already in context (file unchanged, same transcript): read only the new part.
+  const known = s.files[file];
+  if (deltaOn && known && known.mtimeMs === st.mtimeMs && known.size === st.size &&
+      known.transcript === (input.transcript_path || null)) {
+    const start = Number.isInteger(ti.offset) && ti.offset > 0 ? ti.offset : 1;
+    const limit = Number.isInteger(ti.limit) && ti.limit > 0 ? ti.limit : 2000;
+    const end = start + limit - 1;
+    const t = rd.trimRequest(known.ranges, start, end);
+    const asked = `${file}|${start}|${end}`;
+    // Asking for the very same range twice in a row means: really send it.
+    if (t && s.lastTrim !== asked) {
+      s.lastTrim = asked;
+      out.updatedInput = { ...ti, offset: t.start, limit: t.end - t.start + 1 };
+      const avoidedChars = Math.round(t.skipped * (known.avgLine || 60));
+      log({ hook: 'pre-read', session: input.session_id, action: 'read-overlap', file, skippedLines: t.skipped, avoidedChars });
+      out.permissionDecision = 'allow'; // required for updatedInput; this file was already read (and permitted) in this session
+      out.permissionDecisionReason = 'token-saver: narrowed to lines not yet in context';
+      notes.push(
+        `token-saver: ${t.skipped} of the lines you asked for in ${file} are already in your context (read earlier, file ` +
+          `unchanged), so this Read was narrowed to lines ${t.start}-${t.end}. If you really need the skipped lines again, ` +
+          'repeat the same Read once more.'
+      );
+    } else if (s.lastTrim === asked) {
+      s.lastTrim = null;
+    }
+  }
   state.save(input.session_id, s);
 
-  if (count === denyAfter - 1) {
-    log({ hook: 'pre-read', session: input.session_id, action: 'nudge', file, count });
-    emit({
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        additionalContext:
-          `token-saver: ${file} was already read unchanged earlier in this context. ` +
-          'Prefer Grep or a targeted offset/limit read instead of re-reading it in full.',
-      },
-    });
-  }
+  if (notes.length) out.additionalContext = notes.join('\n');
+  if (out.additionalContext || out.updatedInput) emit({ hookSpecificOutput: out });
 });
