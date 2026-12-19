@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Test output (node --test, jest, vitest, mocha, pytest -v): passing-test lines are replaced by a count; failures, errors and the summary stay, the full output is saved to disk. Part of the `format` switch.
 - `/token-saver usage` prints the report straight into the chat (`stats` still works as an alias); `/token-saver usage detail` opens the new detail panel (Session / Project / All projects, charts, by tool / MCP server / skill). Skill calls now log the skill name.
 - **The side panel no longer opens by itself** at session start. `/token-saver usage detail` opens the detail panel; `TOKEN_SAVER_PANEL=1` restores the old behaviour.
 

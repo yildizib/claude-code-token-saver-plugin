@@ -16,7 +16,7 @@ export function parseLog(text) {
 
 const tok = (chars) => Math.round(chars / 4);
 
-const METHOD_ORDER = ['read-overlap', 'read-delta', 'dedup', 'json-minify', 'log-fold', 'truncate'];
+const METHOD_ORDER = ['read-overlap', 'read-delta', 'dedup', 'json-minify', 'test-summary', 'log-fold', 'truncate'];
 
 export function summarize(entries) {
   const sessions = new Set();
@@ -245,6 +245,7 @@ const METHOD_LABEL = {
   dedup: 'repeat output (lossless)',
   'json-minify': 'JSON minify (lossless)',
   'log-fold': 'log folding',
+  'test-summary': 'test summary',
   truncate: 'truncation',
 };
 

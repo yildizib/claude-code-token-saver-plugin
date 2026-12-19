@@ -31,7 +31,7 @@ Added along the way: runtime switches (`/token-saver <feature> open|close`, `sta
 | 10 | Automatic `limit` on very large Reads | open |
 | 11 | Routing hints for broad searches | open |
 | 12 | Truncation limits that shrink as the context fills | done, *unverified* |
-| 13 | Test-output summaries (node --test, pytest, jest, vitest) | open |
+| 13 | Test-output summaries (node --test, pytest -v, jest, vitest) | done (switch: `format`) |
 | 17 | **Usage detail view**: `/token-saver usage detail` opens a dedicated side panel with charts | open, design below |
 
 The side panel no longer opens by itself; it opens on request (`TOKEN_SAVER_PANEL=1` restores automatic opening).

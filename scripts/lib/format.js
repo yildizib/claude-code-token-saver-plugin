@@ -133,11 +133,54 @@ function foldLogs(text) {
   return { text: result, folded, kept: out.length, totalLines: lines.length };
 }
 
+// Lines of a passing test, per runner: node --test / jest / vitest / mocha, pytest -v.
+const PASS_RE = [/^\s*[✔✓√]\s.*$/, /^\S+::\S.*\sPASSED(\s+\[\s*\d+%\])?\s*$/];
+// Something only a test run prints: a summary or a failure marker.
+const TEST_MARK_RE = /(^|\n)\s*(ℹ tests \d+|Tests:\s+\d|Test Files\s|Tests\s+\d+|={3,}.*(passed|failed|error)|\d+ (passed|failed))/;
+
+/**
+ * Test output: passing-test lines are replaced by one count; failures, error bodies,
+ * suite headers and the summary stay untouched.
+ * @returns {null | {kind:'tests', text:string, folded:number, kept:number, totalLines:number}}
+ */
+function summarizeTests(text) {
+  if (typeof text !== 'string') return null;
+  const lines = text.split('\n');
+  if (lines.length < MIN_LOG_LINES || !TEST_MARK_RE.test(text)) return null;
+  const out = [];
+  let run = 0;
+  let dropped = 0;
+  const flush = () => {
+    if (run) out.push(`  … ${run} passing test${run === 1 ? '' : 's'} omitted`);
+    run = 0;
+  };
+  for (const line of lines) {
+    if (!KEEP_RE.test(line) && PASS_RE.some((re) => re.test(line))) {
+      run++;
+      dropped++;
+    } else {
+      flush();
+      out.push(line);
+    }
+  }
+  flush();
+  const result = out.join('\n');
+  if (dropped < 10 || result.length > text.length * (1 - MIN_SAVED_RATIO)) return null;
+  if (result.trim() === '' && text.trim() !== '') return null;
+  return { kind: 'tests', text: result, folded: dropped, kept: out.length, totalLines: lines.length };
+}
+
 function foldNote(f, spillPath) {
+  if (f.kind === 'tests') {
+    return (
+      `\n[token-saver: PASSING TESTS OMITTED. ${f.folded} passing-test lines of ${f.totalLines} were replaced by counts. ` +
+      `Failures, errors, warnings and the summary are untouched. The FULL output is saved at: ${spillPath}]\n`
+    );
+  }
   return (
     `\n[token-saver: LOG FOLDED. ${f.folded} of ${f.totalLines} lines were repeats of an earlier line and are shown once with a ×count. ` +
     `Error/warning lines are never folded. The FULL output is saved at: ${spillPath}]\n`
   );
 }
 
-module.exports = { minifyJson, foldLogs, foldNote, maskVariables };
+module.exports = { minifyJson, summarizeTests, foldLogs, foldNote, maskVariables };

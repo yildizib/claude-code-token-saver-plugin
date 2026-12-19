@@ -16,7 +16,7 @@ const path = require('path');
 const { envInt, envBool, emit, log, run, dataDir, safeId } = require('./lib/common');
 const state = require('./lib/state');
 const { truncateText, buildMarker } = require('./lib/truncate');
-const { minifyJson, foldLogs, foldNote } = require('./lib/format');
+const { minifyJson, summarizeTests, foldLogs, foldNote } = require('./lib/format');
 const { feature } = require('./lib/settings');
 const rd = require('./lib/readdelta');
 const adaptive = require('./lib/adaptive');
@@ -150,7 +150,7 @@ run('post-tool', (input) => {
         minified = minifyJson(text);
         if (minified) text = minified;
         else {
-          folded = foldLogs(text);
+          folded = summarizeTests(text) || foldLogs(text);
           if (folded) text = folded.text;
         }
       }
@@ -183,7 +183,7 @@ run('post-tool', (input) => {
         if (minified) steps.push(['json-minify', original.length - minified.length, true]);
         if (useFold) {
           newStdout = folded.text;
-          steps.push(['log-fold', original.length - folded.text.length, false]);
+          steps.push([folded.kind === 'tests' ? 'test-summary' : 'log-fold', original.length - folded.text.length, false]);
         }
         if (useTrunc) {
           const before = (useFold ? folded.text : minified || original).length;

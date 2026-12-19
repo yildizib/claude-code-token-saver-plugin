@@ -95,3 +95,38 @@ test('every tool call is logged with its size, even unchanged ones', () => {
   assert.equal(e.sent, 500);
   assert.equal(e.steps, undefined);
 });
+
+test('summarizeTests drops passing-test lines and keeps failures and the summary', () => {
+  const { summarizeTests } = require('../scripts/lib/format');
+  const lines = ['▶ suite'];
+  for (let i = 0; i < 40; i++) lines.push(`  ✔ case ${i} (0.${i}ms)`);
+  lines.push('  ✖ broken case (1.2ms)', '    AssertionError: expected 1 to equal 2', '▶ suite (9ms)', 'ℹ tests 41', 'ℹ pass 40', 'ℹ fail 1');
+  const r = summarizeTests(lines.join('\n'));
+  assert.equal(r.kind, 'tests');
+  assert.equal(r.folded, 40);
+  assert.match(r.text, /… 40 passing tests omitted/);
+  assert.match(r.text, /✖ broken case/);
+  assert.match(r.text, /AssertionError: expected 1 to equal 2/);
+  assert.match(r.text, /ℹ fail 1/);
+  assert.doesNotMatch(r.text, /case 7 /);
+});
+
+test('summarizeTests handles pytest -v and leaves non-test output alone', () => {
+  const { summarizeTests } = require('../scripts/lib/format');
+  const py = [];
+  for (let i = 0; i < 30; i++) py.push(`tests/test_a.py::test_ok_${i} PASSED [ ${i}%]`);
+  py.push('tests/test_a.py::test_bad FAILED [100%]', '=== 1 failed, 30 passed in 0.5s ===');
+  const r = summarizeTests(py.join('\n'));
+  assert.equal(r.folded, 30);
+  assert.match(r.text, /test_bad FAILED/);
+  assert.equal(summarizeTests(Array.from({ length: 50 }, (_, i) => `✔ item ${i}`).join('\n')), null, 'no test marker, not a test run');
+  assert.equal(summarizeTests('short'), null);
+});
+
+test('a failing line that looks like a pass is never dropped', () => {
+  const { summarizeTests } = require('../scripts/lib/format');
+  const lines = [];
+  for (let i = 0; i < 40; i++) lines.push(`  ✔ ok ${i}`);
+  lines.push('  ✔ still passes but logs an error: boom', 'ℹ tests 21');
+  assert.match(summarizeTests(lines.join('\n')).text, /logs an error: boom/);
+});

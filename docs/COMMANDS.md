@@ -29,7 +29,7 @@ All figures are estimates (characters / 4) unless stated otherwise.
 | --- | --- | --- |
 | `delta` | Read: changed-lines-only re-reads of a changed file, and trimming of an already-read start or end of a range. | open |
 | `dedup` | Bash: a pointer instead of an identical output that is already in the context (2000+ chars). | open |
-| `format` | Bash: lossless JSON minify and log folding. | open |
+| `format` | Bash: lossless JSON minify, test-output summaries and log folding. | open |
 | `truncate` | Bash: all output compression, including head/tail truncation. Closing it also stops `format` and `dedup` for Bash. | open |
 | `adaptive` | Bash: truncation limits that shrink as the context window fills (unchanged up to 30%, halved from 70%). | open |
 | `guard` | Read: blocks the third identical read of an unchanged file (with a nudge on the second). | open |
@@ -81,7 +81,7 @@ node scripts/usage-scan.js --scan           # refresh Claude's usage totals from
 | `by tool` | The largest tools by volume, with calls, share saved and repeated results. |
 | `Repeats` | Results identical to an earlier one in the same session and tool. Measurement only. |
 | `Saved (net)` | Estimated tokens saved, minus what the model re-read from the saved copies. The bar and percent are saved / (saved + new input). |
-| `by method` | Savings per method: repeat output, JSON minify, log folding, truncation, Read changes, blocked re-reads. |
+| `by method` | Savings per method: repeat output, JSON minify, test summary, log folding, truncation, Read changes, blocked re-reads. |
 | `read back` | Tokens the model re-read from a saved full copy; subtracted from the savings. |
 | `Biggest` | The two largest single compressions, before and after. |
 | `Events` | Counts of compressions, blocked reads, nudges, budget warnings, auto-compacts and context warnings. |
