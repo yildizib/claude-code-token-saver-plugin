@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - **Adaptive truncation** (switch `adaptive`, on by default): Bash truncation limits shrink with the real context fill, from unchanged at 30% to half at 70%+. The side-panel module records the fill after each turn (`context.json`, per session, ignored when stale or from another session); explicit `TOKEN_SAVER_BASH_*` limits win. Applied limits are logged (`fill`, `lim`).
 - **Context auto-compact** (on by default, 70%): the side-panel module reads the real context fill after each main-conversation turn and compacts (with instructions that keep goal, changed files, decisions and next steps) when it reaches the threshold; `warn` mode only shows a notice. Fires once per crossing, re-arms 10 points lower, 5-minute cooldown, never clears. `/token-saver context 0.65|warn|compact|on|off`, `TOKEN_SAVER_CONTEXT=0`. Counted in the report as auto-compacts.
