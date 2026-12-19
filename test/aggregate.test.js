@@ -79,3 +79,25 @@ test('per-call tool entries: sizes, per-method savings and lossless net accounti
   assert.equal(bar(0.2, 10), '█░░░░░░░░░');
   assert.equal(bar(0, 10), '░░░░░░░░░░');
 });
+
+test('repeat statistics: identical results per session and tool, small results ignored', async () => {
+  const { summarize, renderReport, withUsage, scopes } = await import('../hooks/aggregate.mjs');
+  const L = (o) => o;
+  const T = (o) => ({ action: 'tool', tool: 'Bash', chars: 1000, sent: 1000, ...o });
+  const s = summarize([
+    T({ session: 'a', h: 'x1' }), T({ session: 'a', h: 'x1' }), T({ session: 'a', h: 'x1' }), // 2 repeats
+    T({ session: 'b', h: 'x1' }), // other session: not a repeat
+    T({ session: 'a', h: 'y2' }),
+    T({ session: 'a' }), // no fingerprint (a tiny result): not counted
+    L({ session: 'a', action: 'tool', tool: 'Read', chars: 2000, sent: 2000, h: 'x1' }), // other tool
+  ]);
+  assert.equal(s.fingerprinted, 6);
+  assert.equal(s.repeats, 2);
+  assert.equal(s.repeatChars, 2000);
+  assert.equal(s.byTool.Bash.repeats, 2);
+  assert.ok(Math.abs(s.repeatPercent - (2 / 6) * 100) < 1e-9);
+  const ids = { session: 'a', project: undefined };
+  const text = renderReport(withUsage(scopes([T({ session: 'a', h: 'x1' }), T({ session: 'a', h: 'x1' })], ids), { files: {} }, ids), {});
+  assert.match(text, /Repeats\s+1 of 2 results \(50%\) were identical to an earlier one, ~250 tokens/);
+  assert.match(text, /by tool\s+Bash .*2 repeats|by tool\s+Bash .*1 repeats/);
+});

@@ -208,3 +208,18 @@ test('Bash: small identical output is not deduplicated', () => {
   call();
   assert.equal(call().json, null);
 });
+
+test('every tool call logs a short fingerprint, but only for results of 200+ chars', () => {
+  const d = tmpDir();
+  const e = { ...env(d), TOKEN_SAVER_BUDGET_WARN: '0' };
+  const call = (resp) =>
+    runHook('post-tool.js', { session_id: 'fp', tool_name: 'Grep', tool_input: {}, tool_response: resp }, e);
+  call('x'.repeat(300));
+  call('x'.repeat(300));
+  call('tiny');
+  const rows = fs.readFileSync(path.join(d, 'log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(rows.length, 3);
+  assert.match(rows[0].h, /^[0-9a-f]{10}$/);
+  assert.equal(rows[0].h, rows[1].h);
+  assert.equal(rows[2].h, undefined);
+});

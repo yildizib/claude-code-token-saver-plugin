@@ -48,11 +48,23 @@ function measure(response) {
   }
 }
 
+/** Short content fingerprint (for repeat statistics only; never leaves the machine). */
+function fingerprint(response, chars) {
+  if (chars < 200) return undefined; // tiny results repeat by nature ("ok", empty listings)
+  try {
+    const text = typeof response === 'string' ? response : JSON.stringify(response);
+    return crypto.createHash('sha1').update(text).digest('hex').slice(0, 10);
+  } catch {
+    return undefined;
+  }
+}
+
 run('post-tool', (input) => {
   let response = input.tool_response;
   const out = { hookEventName: 'PostToolUse' };
   let changed = false;
   const seenChars = measure(response); // size the model would have received untouched
+  const fp = fingerprint(response, seenChars);
   let steps = null; // [[method, charsSaved, lossless]] when we changed this result
   let spill = null;
 
@@ -219,7 +231,7 @@ run('post-tool', (input) => {
     const sentChars = changed ? measure(response) : seenChars;
     log({
       hook: 'post-tool', session: input.session_id, action: 'tool', tool: input.tool_name,
-      chars: seenChars, sent: sentChars,
+      chars: seenChars, sent: sentChars, ...(fp ? { h: fp } : {}),
       ...(steps ? { steps, spill: steps.some((x) => !x[2]) ? spill : undefined } : {}),
     });
   } catch {

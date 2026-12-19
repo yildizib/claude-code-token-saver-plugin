@@ -1,7 +1,8 @@
 export type Summary = {
   compressions: number; truncations: number; grossChars: number; losslessChars: number; spillReadChars: number;
   byMethod: Record<string, { count: number; chars: number }>;
-  byTool: Record<string, { calls: number; seenChars: number; savedChars: number }>;
+  byTool: Record<string, { calls: number; seenChars: number; savedChars: number; repeats: number }>;
+  repeats: number; repeatChars: number; fingerprinted: number; repeatTokens: number; repeatPercent: number | null;
   toolCalls: number; seenChars: number; sentChars: number; toolSavedChars: number;
   recent: { ts?: string; tool?: string; seenChars: number; sentChars: number; methods: string[]; spill?: string }[];
   readBlocks: number; avoidedChars: number; nudges: number; budgetWarns: number; sessions: number;

@@ -27,11 +27,13 @@ export function summarize(entries) {
     byTool: {}, // tool -> { calls, seenChars, savedChars }
     // every tool result since per-call accounting exists
     toolCalls: 0, seenChars: 0, sentChars: 0, toolSavedChars: 0,
+    repeats: 0, repeatChars: 0, fingerprinted: 0, // results identical to an earlier one (same session and tool)
     recent: [], // biggest-first later; here in log order
     // read guard
     readBlocks: 0, avoidedChars: 0, nudges: 0, budgetWarns: 0, sessions: 0,
     autoCompacts: 0, autoCompactWarns: 0,
   };
+  const seenPrints = new Set();
   const method = (name, chars) => {
     const m = s.byMethod[name] || (s.byMethod[name] = { count: 0, chars: 0 });
     m.count++;
@@ -46,9 +48,20 @@ export function summarize(entries) {
         s.toolCalls++;
         s.seenChars += seen;
         s.sentChars += sent;
-        const t = s.byTool[e.tool || '?'] || (s.byTool[e.tool || '?'] = { calls: 0, seenChars: 0, savedChars: 0 });
+        const t = s.byTool[e.tool || '?'] || (s.byTool[e.tool || '?'] = { calls: 0, seenChars: 0, savedChars: 0, repeats: 0 });
         t.calls++;
         t.seenChars += seen;
+        if (e.h) {
+          s.fingerprinted++;
+          const key = `${e.session}|${e.tool}|${e.h}`;
+          if (seenPrints.has(key)) {
+            s.repeats++;
+            s.repeatChars += seen;
+            t.repeats++;
+          } else {
+            seenPrints.add(key);
+          }
+        }
         if (Array.isArray(e.steps) && e.steps.length) {
           s.compressions++;
           const saved = Math.max(0, seen - sent);
@@ -108,6 +121,8 @@ export function summarize(entries) {
   s.truncationNetTokens = Math.max(0, tok(lossyChars - s.spillReadChars)) + tok(s.losslessChars);
   s.blockedReadTokens = tok(s.avoidedChars);
   s.totalNetTokens = s.truncationNetTokens + s.blockedReadTokens;
+  s.repeatTokens = tok(s.repeatChars);
+  s.repeatPercent = s.fingerprinted > 0 ? (s.repeats / s.fingerprinted) * 100 : null;
   s.seenTokens = tok(s.seenChars);
   s.sentTokens = tok(s.sentChars);
   // share of tool output kept out of the context (only calls with per-call accounting)
@@ -278,9 +293,16 @@ export function renderScope(title, x) {
     .map(([name, t]) => {
       const short = name.startsWith('mcp__') ? `mcp:${name.split('__').pop()}` : name;
       const saved = t.savedChars > 0 ? `, −${Math.round((t.savedChars / t.seenChars) * 100)}%` : '';
-      return `${short} ${formatTokens(Math.round(t.seenChars / 4))} (${t.calls}×${saved})`;
+      const rep = t.repeats ? `, ${t.repeats} repeats` : '';
+      return `${short} ${formatTokens(Math.round(t.seenChars / 4))} (${t.calls}×${saved}${rep})`;
     });
   if (tools.length) lines.push(`${pad('  by tool')}${tools.join(' · ')}`);
+  if (x.repeatPercent !== null && x.repeatPercent !== undefined && x.fingerprinted > 0) {
+    lines.push(
+      `${pad('Repeats')}${x.repeats} of ${x.fingerprinted} results (${formatPercent(x.repeatPercent)}) were identical to an earlier one, ` +
+        `~${formatTokens(x.repeatTokens)} tokens`
+    );
+  }
   const share = x.percentSaved === null ? 0 : x.percentSaved;
   lines.push(
     `${pad('Saved (net)')}~${formatTokens(x.totalNetTokens)} tokens   ${bar(share)}  ` +
