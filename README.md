@@ -33,6 +33,20 @@ Conservative, **recoverable** token savings for Claude Code (CLI and the desktop
 
 ### Install
 
+From GitHub (recommended):
+
+```bash
+claude plugin marketplace add yildizib/claude-code-token-saver-plugin
+claude plugin install token-saver@token-saver-marketplace
+```
+
+Inside a running Claude Code session the same works as slash commands:
+
+```text
+/plugin marketplace add yildizib/claude-code-token-saver-plugin
+/plugin install token-saver@token-saver-marketplace
+```
+
 From a local checkout:
 
 ```bash
@@ -90,6 +104,20 @@ Claude Code (CLI ve masaüstü uygulamasındaki Code sekmesi) için temkinli ve 
 - **Sıfır bağımlılık**, yalnızca Node.js 18+.
 
 ### Kurulum
+
+GitHub'dan (önerilen):
+
+```bash
+claude plugin marketplace add yildizib/claude-code-token-saver-plugin
+claude plugin install token-saver@token-saver-marketplace
+```
+
+Çalışan bir Claude Code oturumunda aynısı slash komutlarıyla da yapılır:
+
+```text
+/plugin marketplace add yildizib/claude-code-token-saver-plugin
+/plugin install token-saver@token-saver-marketplace
+```
 
 Yerel klasörden:
 
