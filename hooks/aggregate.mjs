@@ -16,7 +16,7 @@ export function parseLog(text) {
 
 const tok = (chars) => Math.round(chars / 4);
 
-const METHOD_ORDER = ['json-minify', 'log-fold', 'truncate'];
+const METHOD_ORDER = ['dedup', 'json-minify', 'log-fold', 'truncate'];
 
 export function summarize(entries) {
   const sessions = new Set();
@@ -213,6 +213,7 @@ export function bar(percent, width = 20) {
 }
 
 const METHOD_LABEL = {
+  dedup: 'repeat output (lossless)',
   'json-minify': 'JSON minify (lossless)',
   'log-fold': 'log folding',
   truncate: 'truncation',

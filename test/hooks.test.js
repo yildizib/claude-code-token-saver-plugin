@@ -178,3 +178,33 @@ test('net accounting: spill reads and blocked reads reach stats', () => {
   assert.match(out, /blocked re-reads 500 \(1×\)/);
   assert.match(out, /read back\s+−1\.0k/);
 });
+
+test('Bash: identical repeated output is replaced by a pointer, different output is not', () => {
+  const d = tmpDir();
+  const e = { ...env(d), TOKEN_SAVER_BUDGET_WARN: '0' };
+  const out = Array.from({ length: 150 }, (_, i) => `distinct line ${i} ${'x'.repeat(i % 7)}`).join('\n'); // ~3k chars, below truncation
+  const call = (stdout, extra = {}) =>
+    runHook('post-tool.js', { session_id: 'dd', tool_name: 'Bash', tool_input: { command: 'npm test' },
+      tool_response: { stdout, stderr: '', interrupted: false, isImage: false }, ...extra }, e);
+
+  assert.equal(call(out).json, null, 'first sighting is untouched');
+  const second = call(out).json.hookSpecificOutput.updatedToolOutput;
+  assert.match(second.stdout, /IDENTICAL OUTPUT/);
+  assert.match(second.stdout, /`npm test`/);
+  assert.ok(second.stdout.length < 500);
+  assert.equal(call(out + '\nchanged').json, null, 'a different output is sent in full');
+  assert.equal(call(out, { agent_id: 'sub1' }).json, null, 'subagent results are never deduplicated');
+
+  const log = fs.readFileSync(path.join(d, 'log.jsonl'), 'utf8');
+  assert.match(log, /"steps":\[\["dedup",\d+,true\]\]/);
+});
+
+test('Bash: small identical output is not deduplicated', () => {
+  const d = tmpDir();
+  const e = { ...env(d), TOKEN_SAVER_BUDGET_WARN: '0' };
+  const call = () =>
+    runHook('post-tool.js', { session_id: 'dd2', tool_name: 'Bash', tool_input: { command: 'ls' },
+      tool_response: { stdout: 'a\nb\n', stderr: '', interrupted: false, isImage: false } }, e);
+  call();
+  assert.equal(call().json, null);
+});

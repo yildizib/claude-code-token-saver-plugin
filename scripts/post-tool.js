@@ -9,6 +9,7 @@
  *  2. All tools: keep a rough running estimate of tool output volume and warn once
  *     at 70% and 90% of a configurable token budget.
  */
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -75,57 +76,86 @@ run('post-tool', (input) => {
     !response.isImage
   ) {
     const original = response.stdout;
-    const formatOn = envBool('TOKEN_SAVER_FORMAT', true);
-    let text = original;
-    let minified = null;
-    let folded = null;
-    if (formatOn) {
-      minified = minifyJson(text);
-      if (minified) text = minified;
-      else {
-        folded = foldLogs(text);
-        if (folded) text = folded.text;
-      }
-    }
-    const t = truncateText(text, {
-      maxChars: envInt('TOKEN_SAVER_BASH_MAX_CHARS', 12000),
-      headChars: envInt('TOKEN_SAVER_BASH_HEAD_CHARS', 3000),
-      tailChars: envInt('TOKEN_SAVER_BASH_TAIL_CHARS', 6000),
-    });
-
-    const lossy = !!(folded || t);
-    if (lossy) {
-      try {
-        spill = writeSpill(input, original);
-      } catch {
-        spill = null; // fail open: drop every lossy step, keep the full output
-      }
-    }
-    // Lossy steps need the spill file; without it only the lossless step may stay.
-    const useFold = !!folded && !!spill;
-    const useTrunc = !!t && !!spill;
-    if (minified || useFold || useTrunc) {
-      let newStdout = minified && !useTrunc ? minified : original;
-      steps = [];
-      if (minified) steps.push(['json-minify', original.length - minified.length, true]);
-      if (useFold) {
-        newStdout = folded.text;
-        steps.push(['log-fold', original.length - folded.text.length, false]);
-      }
-      if (useTrunc) {
-        const before = (useFold ? folded.text : minified || original).length;
-        const body = t.head + buildMarker(t, spill) + t.tail;
-        newStdout = useFold ? body + foldNote(folded, spill) : body;
-        steps.push(['truncate', before - body.length, false]);
-      } else if (useFold) {
-        newStdout = folded.text + foldNote(folded, spill);
-      }
-      if (newStdout.length < original.length) {
-        response = { ...response, stdout: newStdout };
-        out.updatedToolOutput = response;
-        changed = true;
+    // Identical output seen earlier in this session (state resets on /clear and /compact):
+    // the model already has it above, so say so instead of sending it again.
+    let dedupNote = null;
+    if (envBool('TOKEN_SAVER_DEDUP', true) && !input.agent_id && original.length >= envInt('TOKEN_SAVER_DEDUP_MIN_CHARS', 2000)) {
+      const ds = state.load(input.session_id);
+      const hash = crypto.createHash('sha1').update(original).digest('hex').slice(0, 16);
+      const prev = ds.outputs[hash];
+      ds.calls = (ds.calls || 0) + 1;
+      // only the same transcript: a subagent's output was never in the main context
+      if (prev && prev.transcript === (input.transcript_path || null)) {
+        dedupNote =
+          `[token-saver: IDENTICAL OUTPUT. This ${original.length}-char output is byte-for-byte the same as the output of ` +
+          `\`${prev.cmd}\` (tool call #${prev.call} of this session), which is still in your context above. ` +
+          'Nothing changed since then. If you expected different output, change the command or the code first.]';
       } else {
-        steps = null;
+        const cmd = String((input.tool_input && input.tool_input.command) || '').replace(/\s+/g, ' ').slice(0, 120);
+        ds.outputs[hash] = { cmd, call: ds.calls, transcript: input.transcript_path || null };
+        const keys = Object.keys(ds.outputs);
+        if (keys.length > 100) delete ds.outputs[keys[0]];
+      }
+      state.save(input.session_id, ds);
+    }
+    if (dedupNote && dedupNote.length < original.length) {
+      response = { ...response, stdout: dedupNote };
+      out.updatedToolOutput = response;
+      changed = true;
+      steps = [['dedup', original.length - dedupNote.length, true]];
+    } else {
+      const formatOn = envBool('TOKEN_SAVER_FORMAT', true);
+      let text = original;
+      let minified = null;
+      let folded = null;
+      if (formatOn) {
+        minified = minifyJson(text);
+        if (minified) text = minified;
+        else {
+          folded = foldLogs(text);
+          if (folded) text = folded.text;
+        }
+      }
+      const t = truncateText(text, {
+        maxChars: envInt('TOKEN_SAVER_BASH_MAX_CHARS', 12000),
+        headChars: envInt('TOKEN_SAVER_BASH_HEAD_CHARS', 3000),
+        tailChars: envInt('TOKEN_SAVER_BASH_TAIL_CHARS', 6000),
+      });
+
+      const lossy = !!(folded || t);
+      if (lossy) {
+        try {
+          spill = writeSpill(input, original);
+        } catch {
+          spill = null; // fail open: drop every lossy step, keep the full output
+        }
+      }
+      // Lossy steps need the spill file; without it only the lossless step may stay.
+      const useFold = !!folded && !!spill;
+      const useTrunc = !!t && !!spill;
+      if (minified || useFold || useTrunc) {
+        let newStdout = minified && !useTrunc ? minified : original;
+        steps = [];
+        if (minified) steps.push(['json-minify', original.length - minified.length, true]);
+        if (useFold) {
+          newStdout = folded.text;
+          steps.push(['log-fold', original.length - folded.text.length, false]);
+        }
+        if (useTrunc) {
+          const before = (useFold ? folded.text : minified || original).length;
+          const body = t.head + buildMarker(t, spill) + t.tail;
+          newStdout = useFold ? body + foldNote(folded, spill) : body;
+          steps.push(['truncate', before - body.length, false]);
+        } else if (useFold) {
+          newStdout = folded.text + foldNote(folded, spill);
+        }
+        if (newStdout.length < original.length) {
+          response = { ...response, stdout: newStdout };
+          out.updatedToolOutput = response;
+          changed = true;
+        } else {
+          steps = null;
+        }
       }
     }
   }

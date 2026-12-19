@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Repeat-output detection** for Bash (`TOKEN_SAVER_DEDUP=0` disables it): an identical output (2000+ chars) already in the session's context is replaced by a short pointer to the earlier call. Lossless in information, reset on `/clear` and `/compact`, never applied to subagent results.
+- **Per-tool volume** in the stats report (`by tool` line).
 - **Format-aware compression** of Bash output (`TOKEN_SAVER_FORMAT=0` disables it): large JSON is minified exactly (lossless, no marker, no spill file); repetitive logs are folded (`line  [×N: ...]`), keeping error/warning lines in place and in order, with the full original saved to disk. Head/tail truncation still applies afterwards if the result is still huge.
 - **Per-call accounting**: every tool result is logged with its size before and after (`action: "tool"`, `chars`, `sent`, `steps`). Reports now show tool output before → after, the share removed, savings by method (JSON minify, log folding, truncation, blocked re-reads), the biggest single wins, and the current context size of the session.
 - Consistent presentation: `/token-saver stats` and `scripts/stats.js` share one text report with bars; the side panel shows the same numbers as cards with level meters.
