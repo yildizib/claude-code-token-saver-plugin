@@ -257,6 +257,15 @@ export function renderScope(title, x) {
       `${pad('Tool output')}${formatTokens(x.seenTokens)} → ${formatTokens(x.sentTokens)} tokens  ${bar(pct)}  −${formatPercent(pct)}  (${x.toolCalls} calls)`
     );
   }
+  const tools = Object.entries(x.byTool || {})
+    .sort((a, b) => b[1].seenChars - a[1].seenChars)
+    .slice(0, 4)
+    .map(([name, t]) => {
+      const short = name.startsWith('mcp__') ? `mcp:${name.split('__').pop()}` : name;
+      const saved = t.savedChars > 0 ? `, −${Math.round((t.savedChars / t.seenChars) * 100)}%` : '';
+      return `${short} ${formatTokens(Math.round(t.seenChars / 4))} (${t.calls}×${saved})`;
+    });
+  if (tools.length) lines.push(`${pad('  by tool')}${tools.join(' · ')}`);
   const share = x.percentSaved === null ? 0 : x.percentSaved;
   lines.push(
     `${pad('Saved (net)')}~${formatTokens(x.totalNetTokens)} tokens   ${bar(share)}  ` +

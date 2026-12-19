@@ -74,6 +74,7 @@ test('per-call tool entries: sizes, per-method savings and lossless net accounti
   assert.match(text, /Tool output\s+11\.0k → 2\.0k tokens/);
   assert.match(text, /JSON minify \(lossless\) 2\.0k \(1×\)/);
   assert.match(text, /truncation 7\.0k \(1×\)/);
+  assert.match(text, /by tool\s+Bash 10\.0k \(1×, −90%\) · Read 1\.0k \(1×\)/);
   assert.equal(bar(50, 10), '█████░░░░░');
   assert.equal(bar(0.2, 10), '█░░░░░░░░░');
   assert.equal(bar(0, 10), '░░░░░░░░░░');
