@@ -141,7 +141,7 @@ test('audit log records interventions', () => {
     env(d)
   );
   const log = fs.readFileSync(path.join(d, 'log.jsonl'), 'utf8');
-  assert.match(log, /"action":"truncate"/);
+  assert.match(log, /"steps":\[\["truncate"/);
 });
 
 test('defaults truncate at 12k chars', () => {
@@ -173,7 +173,8 @@ test('net accounting: spill reads and blocked reads reach stats', () => {
   const { spawnSync } = require('child_process');
   const out = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'stats.js')],
     { env: { ...process.env, CLAUDE_PLUGIN_DATA: d }, encoding: 'utf8', timeout: 20000 }).stdout;
-  assert.match(out, /Global\s+saved/);
-  assert.match(out, /blocked reads\s+1 \(~500\)/);
-  assert.match(out, /read back ~1\.0k/);
+  assert.match(out, /All projects/);
+  assert.match(out, /Saved \(net\)/);
+  assert.match(out, /blocked re-reads 500 \(1×\)/);
+  assert.match(out, /read back\s+−1\.0k/);
 });

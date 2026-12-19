@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Format-aware compression** of Bash output (`TOKEN_SAVER_FORMAT=0` disables it): large JSON is minified exactly (lossless, no marker, no spill file); repetitive logs are folded (`line  [×N: ...]`), keeping error/warning lines in place and in order, with the full original saved to disk. Head/tail truncation still applies afterwards if the result is still huge.
+- **Per-call accounting**: every tool result is logged with its size before and after (`action: "tool"`, `chars`, `sent`, `steps`). Reports now show tool output before → after, the share removed, savings by method (JSON minify, log folding, truncation, blocked re-reads), the biggest single wins, and the current context size of the session.
+- Consistent presentation: `/token-saver stats` and `scripts/stats.js` share one text report with bars; the side panel shows the same numbers as cards with level meters.
+- Truncation markers now state how many error/warning lines the omitted part holds, not just the first 30.
+- Usage is "pending" instead of 100% before Claude's usage has been read; the panel scans transcripts itself.
+
 ## 0.3.0
 
 - Real usage data: Claude's token usage is read incrementally from session transcripts (`usage.json`), by new `SessionStart` and `Stop` hooks.

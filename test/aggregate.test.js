@@ -46,3 +46,35 @@ test('formatTokens', async () => {
   assert.equal(formatTokens(11666), '11.7k');
   assert.equal(formatTokens(2500000), '2.5M');
 });
+
+test('per-call tool entries: sizes, per-method savings and lossless net accounting', async () => {
+  const { summarize, renderReport, bar, withUsage, scopes } = await import('../hooks/aggregate.mjs');
+  const L = (o) => ({ session: 'a', project: '/p', ...o });
+  const entries = [
+    L({ action: 'tool', tool: 'Read', chars: 4000, sent: 4000 }),
+    L({ action: 'tool', tool: 'Bash', chars: 40000, sent: 4000, steps: [['json-minify', 8000, true], ['truncate', 28000, false]] }),
+    L({ action: 'spill-read', chars: 4000 }),
+  ];
+  const s = summarize(entries);
+  assert.equal(s.toolCalls, 2);
+  assert.equal(s.seenChars, 44000);
+  assert.equal(s.sentChars, 8000);
+  assert.equal(s.grossChars, 36000);
+  assert.equal(s.compressions, 1);
+  assert.equal(s.truncations, 1);
+  assert.deepEqual(s.methods.map((m) => [m.method, m.tokens]), [['json-minify', 2000], ['truncate', 7000]]);
+  // lossless 8000 chars are never offset by read-backs; lossy 28000 - 4000 read back
+  assert.equal(s.truncationNetTokens, Math.round((28000 - 4000) / 4) + 2000);
+  assert.ok(Math.abs(s.outputReducedPercent - (36000 / 44000) * 100) < 1e-9);
+  assert.equal(s.recent.length, 1);
+
+  const ids = { session: 'a', project: '/p' };
+  const u = withUsage(scopes(entries, ids), { files: {} }, ids);
+  const text = renderReport(u, { projectName: 'p' });
+  assert.match(text, /Tool output\s+11\.0k → 2\.0k tokens/);
+  assert.match(text, /JSON minify \(lossless\) 2\.0k \(1×\)/);
+  assert.match(text, /truncation 7\.0k \(1×\)/);
+  assert.equal(bar(50, 10), '█████░░░░░');
+  assert.equal(bar(0.2, 10), '█░░░░░░░░░');
+  assert.equal(bar(0, 10), '░░░░░░░░░░');
+});

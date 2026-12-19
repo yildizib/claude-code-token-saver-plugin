@@ -2,9 +2,10 @@
 'use strict';
 /**
  * PostToolUse (all tools):
- *  1. Bash only: if stdout is huge, replace the middle with an explicit marker and
- *     save the FULL output to disk (recoverable). stderr is never touched. If the
- *     spill file cannot be written, the output is left intact.
+ *  1. Bash only: minify JSON (lossless), fold repeated log lines, and if stdout is still
+ *     huge replace the middle with an explicit marker. Every lossy step saves the FULL
+ *     output to disk (recoverable). stderr is never touched. If the spill file cannot
+ *     be written, only the lossless step is applied.
  *  2. All tools: keep a rough running estimate of tool output volume and warn once
  *     at 70% and 90% of a configurable token budget.
  */
@@ -14,6 +15,7 @@ const path = require('path');
 const { envInt, envBool, emit, log, run, dataDir, safeId } = require('./lib/common');
 const state = require('./lib/state');
 const { truncateText, buildMarker } = require('./lib/truncate');
+const { minifyJson, foldLogs, foldNote } = require('./lib/format');
 
 function spillDir(input) {
   // scratchpad_dir (when provided) is permission-free for Claude to read.
@@ -47,6 +49,9 @@ run('post-tool', (input) => {
   let response = input.tool_response;
   const out = { hookEventName: 'PostToolUse' };
   let changed = false;
+  const seenChars = measure(response); // size the model would have received untouched
+  let steps = null; // [[method, charsSaved, lossless]] when we changed this result
+  let spill = null;
 
   // 0) Net-savings accounting: any tool call that touches one of our spill files
   //    means the model went back for omitted output, which eats into the savings.
@@ -54,14 +59,14 @@ run('post-tool', (input) => {
     if (/token-saver[\\/]bash-/.test(JSON.stringify(input.tool_input || {}))) {
       log({
         hook: 'post-tool', session: input.session_id, action: 'spill-read',
-        tool: input.tool_name, chars: measure(response),
+        tool: input.tool_name, chars: seenChars,
       });
     }
   } catch {
     /* accounting must never break the hook */
   }
 
-  // 1) Bash truncation
+  // 1) Bash output: lossless JSON minify, log folding, then head/tail truncation.
   if (
     input.tool_name === 'Bash' &&
     envBool('TOKEN_SAVER_TRUNCATE', true) &&
@@ -69,29 +74,72 @@ run('post-tool', (input) => {
     typeof response.stdout === 'string' &&
     !response.isImage
   ) {
-    const t = truncateText(response.stdout, {
+    const original = response.stdout;
+    const formatOn = envBool('TOKEN_SAVER_FORMAT', true);
+    let text = original;
+    let minified = null;
+    let folded = null;
+    if (formatOn) {
+      minified = minifyJson(text);
+      if (minified) text = minified;
+      else {
+        folded = foldLogs(text);
+        if (folded) text = folded.text;
+      }
+    }
+    const t = truncateText(text, {
       maxChars: envInt('TOKEN_SAVER_BASH_MAX_CHARS', 12000),
       headChars: envInt('TOKEN_SAVER_BASH_HEAD_CHARS', 3000),
       tailChars: envInt('TOKEN_SAVER_BASH_TAIL_CHARS', 6000),
     });
-    if (t) {
-      let spill = null;
+
+    const lossy = !!(folded || t);
+    if (lossy) {
       try {
-        spill = writeSpill(input, response.stdout);
+        spill = writeSpill(input, original);
       } catch {
-        spill = null; // fail open: keep the full output
+        spill = null; // fail open: drop every lossy step, keep the full output
       }
-      if (spill) {
-        const newStdout = t.head + buildMarker(t, spill) + t.tail;
+    }
+    // Lossy steps need the spill file; without it only the lossless step may stay.
+    const useFold = !!folded && !!spill;
+    const useTrunc = !!t && !!spill;
+    if (minified || useFold || useTrunc) {
+      let newStdout = minified && !useTrunc ? minified : original;
+      steps = [];
+      if (minified) steps.push(['json-minify', original.length - minified.length, true]);
+      if (useFold) {
+        newStdout = folded.text;
+        steps.push(['log-fold', original.length - folded.text.length, false]);
+      }
+      if (useTrunc) {
+        const before = (useFold ? folded.text : minified || original).length;
+        const body = t.head + buildMarker(t, spill) + t.tail;
+        newStdout = useFold ? body + foldNote(folded, spill) : body;
+        steps.push(['truncate', before - body.length, false]);
+      } else if (useFold) {
+        newStdout = folded.text + foldNote(folded, spill);
+      }
+      if (newStdout.length < original.length) {
         response = { ...response, stdout: newStdout };
         out.updatedToolOutput = response;
         changed = true;
-        log({
-          hook: 'post-tool', session: input.session_id, action: 'truncate',
-          tool: 'Bash', originalChars: t.totalChars, keptChars: newStdout.length, spill,
-        });
+      } else {
+        steps = null;
       }
     }
+  }
+
+  // 1b) One audit entry per tool call: how big the result was, how big what we sent is.
+  try {
+    const sentChars = changed ? measure(response) : seenChars;
+    log({
+      hook: 'post-tool', session: input.session_id, action: 'tool', tool: input.tool_name,
+      chars: seenChars, sent: sentChars,
+      ...(steps ? { steps, spill: steps.some((x) => !x[2]) ? spill : undefined } : {}),
+    });
+  } catch {
+    /* accounting must never break the hook */
   }
 
   // 2) Budget estimate

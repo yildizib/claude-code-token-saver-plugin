@@ -8,7 +8,8 @@ All settings are environment variables, read by each hook process. Set them in y
 | `TOKEN_SAVER_LOG` | `1` | `0` disables the audit log. |
 | `TOKEN_SAVER_READ_GUARD` | `1` | `0` disables the redundant-read guard. |
 | `TOKEN_SAVER_READ_DENY_AFTER` | `3` | Deny the Nth identical read of an unchanged file. Minimum 3; the read before it gets a nudge. |
-| `TOKEN_SAVER_TRUNCATE` | `1` | `0` disables Bash output truncation. |
+| `TOKEN_SAVER_TRUNCATE` | `1` | `0` disables all Bash output compression (JSON minify, log folding, truncation). |
+| `TOKEN_SAVER_FORMAT` | `1` | `0` disables only the format-aware steps (JSON minify, log folding); head/tail truncation stays. |
 | `TOKEN_SAVER_BASH_MAX_CHARS` | `12000` | Truncate only when `stdout` is longer than this. |
 | `TOKEN_SAVER_BASH_HEAD_CHARS` | `3000` | Characters kept from the start. |
 | `TOKEN_SAVER_BASH_TAIL_CHARS` | `6000` | Characters kept from the end (errors usually appear last). |

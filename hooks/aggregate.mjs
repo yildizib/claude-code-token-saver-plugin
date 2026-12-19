@@ -16,18 +16,61 @@ export function parseLog(text) {
 
 const tok = (chars) => Math.round(chars / 4);
 
+const METHOD_ORDER = ['json-minify', 'log-fold', 'truncate'];
+
 export function summarize(entries) {
   const sessions = new Set();
   const s = {
-    truncations: 0, grossChars: 0, spillReadChars: 0,
+    // compression (Bash output): events and sizes
+    compressions: 0, truncations: 0, grossChars: 0, losslessChars: 0, spillReadChars: 0,
+    byMethod: {}, // method -> { count, chars }
+    byTool: {}, // tool -> { calls, seenChars, savedChars }
+    // every tool result since per-call accounting exists
+    toolCalls: 0, seenChars: 0, sentChars: 0, toolSavedChars: 0,
+    recent: [], // biggest-first later; here in log order
+    // read guard
     readBlocks: 0, avoidedChars: 0, nudges: 0, budgetWarns: 0, sessions: 0,
+  };
+  const method = (name, chars) => {
+    const m = s.byMethod[name] || (s.byMethod[name] = { count: 0, chars: 0 });
+    m.count++;
+    m.chars += chars;
   };
   for (const e of entries) {
     if (e.session) sessions.add(e.session);
     switch (e.action) {
-      case 'truncate':
+      case 'tool': {
+        const seen = e.chars || 0;
+        const sent = e.sent === undefined ? seen : e.sent;
+        s.toolCalls++;
+        s.seenChars += seen;
+        s.sentChars += sent;
+        const t = s.byTool[e.tool || '?'] || (s.byTool[e.tool || '?'] = { calls: 0, seenChars: 0, savedChars: 0 });
+        t.calls++;
+        t.seenChars += seen;
+        if (Array.isArray(e.steps) && e.steps.length) {
+          s.compressions++;
+          const saved = Math.max(0, seen - sent);
+          s.toolSavedChars += saved;
+          s.grossChars += saved;
+          t.savedChars += saved;
+          if (e.steps.some((x) => x[0] === 'truncate')) s.truncations++;
+          for (const [name, chars, lossless] of e.steps) {
+            method(name, chars);
+            if (lossless) s.losslessChars += chars;
+          }
+          s.recent.push({
+            ts: e.ts, tool: e.tool, seenChars: seen, sentChars: sent,
+            methods: e.steps.map((x) => x[0]), spill: e.spill,
+          });
+        }
+        break;
+      }
+      case 'truncate': // entries written before per-call accounting
+        s.compressions++;
         s.truncations++;
         s.grossChars += (e.originalChars || 0) - (e.keptChars || 0);
+        method('truncate', (e.originalChars || 0) - (e.keptChars || 0));
         break;
       case 'spill-read':
         s.spillReadChars += e.chars || 0;
@@ -48,9 +91,19 @@ export function summarize(entries) {
   s.sessions = sessions.size;
   s.grossTokens = tok(s.grossChars);
   s.readBackTokens = tok(s.spillReadChars);
-  s.truncationNetTokens = Math.max(0, tok(s.grossChars - s.spillReadChars));
+  // Lossless savings can never be read back; only lossy ones are offset by spill reads.
+  const lossyChars = Math.max(0, s.grossChars - s.losslessChars);
+  s.truncationNetTokens = Math.max(0, tok(lossyChars - s.spillReadChars)) + tok(s.losslessChars);
   s.blockedReadTokens = tok(s.avoidedChars);
   s.totalNetTokens = s.truncationNetTokens + s.blockedReadTokens;
+  s.seenTokens = tok(s.seenChars);
+  s.sentTokens = tok(s.sentChars);
+  // share of tool output kept out of the context (only calls with per-call accounting)
+  s.outputReducedPercent = s.seenChars > 0 ? (s.toolSavedChars / s.seenChars) * 100 : null;
+  s.methods = METHOD_ORDER.filter((m) => s.byMethod[m]).map((m) => ({
+    method: m, count: s.byMethod[m].count, tokens: tok(s.byMethod[m].chars),
+  }));
+  s.recent = s.recent.slice(-200);
   return s;
 }
 
@@ -127,17 +180,109 @@ export function withUsage(scopeSummaries, cache, { session, project }) {
     const u = usageTotals(cache, filters[k]);
     const newInput = u.input + u.cacheCreate;
     const saved = scopeSummaries[k].totalNetTokens;
+    let contextTokens = null;
+    if (k === 'session') {
+      const mine = Object.values((cache && cache.files) || {}).filter((e) => filters.session(e) && e.lastContext);
+      if (mine.length) contextTokens = mine.sort((a, b) => (b.mtimeMs || 0) - (a.mtimeMs || 0))[0].lastContext;
+    }
     out[k] = {
+      contextTokens,
       ...scopeSummaries[k],
       usage: u,
       newInputTokens: newInput,
-      percentSaved: saved + newInput > 0 ? (saved / (saved + newInput)) * 100 : 0,
+      // null while Claude's usage has not been read yet (rather than a misleading 100%)
+      percentSaved: newInput > 0 ? (saved / (saved + newInput)) * 100 : null,
     };
   }
   return out;
 }
 
 export function formatPercent(p) {
+  if (p === null || p === undefined) return 'n/a';
   if (!p) return '0%';
   return p < 10 ? `${p.toFixed(1)}%` : `${Math.round(p)}%`;
+}
+
+// ---- Shared, consistent presentation (text report; the side panel draws the same numbers) ----
+
+/** A fixed-width bar for a 0..100 percentage. */
+export function bar(percent, width = 20) {
+  const p = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
+  const filled = p > 0 ? Math.max(1, Math.round((p / 100) * width)) : 0;
+  return '█'.repeat(filled) + '░'.repeat(width - filled);
+}
+
+const METHOD_LABEL = {
+  'json-minify': 'JSON minify (lossless)',
+  'log-fold': 'log folding',
+  truncate: 'truncation',
+};
+
+export function methodLabel(m) {
+  return METHOD_LABEL[m] || m;
+}
+
+/** "Bash 31.2k → 3.4k (-89%)": the size of a result before and after. */
+export function sizeChange(seenChars, sentChars) {
+  const a = Math.round(seenChars / 4);
+  const b = Math.round(sentChars / 4);
+  const pct = seenChars > 0 ? Math.round(((seenChars - sentChars) / seenChars) * 100) : 0;
+  return `${formatTokens(a)} → ${formatTokens(b)} tokens (−${pct}%)`;
+}
+
+/** The biggest compressions in a summary, largest saving first. */
+export function topEvents(s, n = 3) {
+  return [...s.recent]
+    .sort((a, b) => b.seenChars - b.sentChars - (a.seenChars - a.sentChars))
+    .slice(0, n);
+}
+
+/** One scope as aligned text lines. */
+export function renderScope(title, x) {
+  const pad = (l) => l.padEnd(14);
+  const lines = [`━━ ${title} ${'━'.repeat(Math.max(2, 44 - title.length))}`];
+  if (x.contextTokens !== null && x.contextTokens !== undefined) {
+    lines.push(`${pad('Context now')}${formatTokens(x.contextTokens)} tokens (last prompt size)`);
+  }
+  if (x.percentSaved === null) {
+    lines.push(`${pad('Claude used')}usage data pending`);
+  } else {
+    lines.push(
+      `${pad('Claude used')}${formatTokens(x.newInputTokens)} new input · ${formatTokens(x.usage.output)} output · ${x.usage.turns} turns`
+    );
+  }
+  if (x.toolCalls > 0) {
+    const pct = x.outputReducedPercent ?? 0;
+    lines.push(
+      `${pad('Tool output')}${formatTokens(x.seenTokens)} → ${formatTokens(x.sentTokens)} tokens  ${bar(pct)}  −${formatPercent(pct)}  (${x.toolCalls} calls)`
+    );
+  }
+  const share = x.percentSaved === null ? 0 : x.percentSaved;
+  lines.push(
+    `${pad('Saved (net)')}~${formatTokens(x.totalNetTokens)} tokens   ${bar(share)}  ` +
+      (x.percentSaved === null ? 'share pending (usage not read yet)' : `${formatPercent(x.percentSaved)} of new input`)
+  );
+  const parts = x.methods.map((m) => `${methodLabel(m.method)} ${formatTokens(m.tokens)} (${m.count}×)`);
+  if (x.readBlocks) parts.push(`blocked re-reads ${formatTokens(x.blockedReadTokens)} (${x.readBlocks}×)`);
+  if (parts.length) lines.push(`${pad('  by method')}${parts.join(' · ')}`);
+  if (x.readBackTokens) lines.push(`${pad('  read back')}−${formatTokens(x.readBackTokens)} (the model re-read omitted output)`);
+  const ev = topEvents(x, 2).map(
+    (e) => `${e.tool || 'Bash'} ${sizeChange(e.seenChars, e.sentChars)} via ${e.methods.join('+')}`
+  );
+  if (ev.length) lines.push(`${pad('Biggest')}${ev.join('  |  ')}`);
+  lines.push(`${pad('Events')}${x.compressions} compressions · ${x.readBlocks} blocked reads · ${x.nudges} nudges · ${x.budgetWarns} budget warnings`);
+  return lines;
+}
+
+export function renderReport(s, { projectName = 'project' } = {}) {
+  return [
+    ...renderScope('Session', s.session),
+    '',
+    ...renderScope(`Project: ${projectName}`, s.project),
+    '',
+    ...renderScope(`All projects (${s.global.sessions} sessions)`, s.global),
+    '',
+    'Token figures are estimates (chars/4). Saved = net of what the model re-read from spill files.',
+    'Percent = saved / (saved + new input); new input = input + cache writes (cache reads excluded).',
+  ].join('\n');
 }

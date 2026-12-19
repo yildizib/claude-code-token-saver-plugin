@@ -109,6 +109,9 @@ function scanFile(file, entry) {
           entry.pending = null;
         }
         entry.pending = { id, usage: m.usage };
+        // size of the prompt this turn sent: what "context length" means right now
+        entry.lastContext =
+          (m.usage.input_tokens || 0) + (m.usage.cache_creation_input_tokens || 0) + (m.usage.cache_read_input_tokens || 0);
       }
       entry.offset += Buffer.byteLength(complete, 'utf8');
     }

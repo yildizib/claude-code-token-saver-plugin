@@ -42,7 +42,7 @@ Reduce token use in Claude Code sessions **without degrading the model's decisio
 
 ## Measuring savings
 
-The audit log records truncations (original and kept size), blocked reads (file size avoided) and every access to a spill file (`spill-read`). `stats.js` reports gross savings, subtracts spill read-backs to get net savings, and states clearly that all figures are chars/4 heuristics.
+The audit log records one `tool` entry per tool result (size before `chars` and after `sent`, plus the `steps` we applied: method, characters saved, lossless or not), blocked reads (file size avoided) and every access to a spill file (`spill-read`). Lossless steps (JSON minify) are never offset by read-backs; lossy ones (log folding, truncation) are. `stats.js` reports gross savings, subtracts spill read-backs to get net savings, and states clearly that all figures are chars/4 heuristics.
 
 ## Side panel
 
@@ -68,3 +68,8 @@ Research (JetBrains' observation-masking study, Anthropic's context-management g
 - Truncation for `Grep`/`Glob` once their `tool_response` shapes are verified.
 - Estimate context from `transcript_path` once usage fields are documented.
 - Per-project configuration file.
+
+
+## Format-aware compression
+
+`scripts/lib/format.js` works on whole units only: JSON minification removes whitespace outside strings (the input is parsed first, so only valid JSON is touched), and log folding keeps the first line of every repeated shape in place with a `×N` count, never folds lines with error/warning words, and preserves order. Lossy steps always save the full original to disk and say so in the output; if the file cannot be written, only the lossless step is applied. Per-token compressors (LLMLingua style) are deliberately not used because they damage tool-using agents.

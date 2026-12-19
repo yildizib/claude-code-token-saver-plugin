@@ -25,10 +25,11 @@ function truncateText(text, { maxChars, headChars, tailChars, maxInteresting = 3
 
   const omitted = text.slice(head.length, text.length - tail.length);
   const interesting = [];
+  let interestingTotal = 0;
   for (const line of omitted.split('\n')) {
     if (INTEREST_RE.test(line)) {
-      interesting.push(line.length > 300 ? line.slice(0, 300) + '…' : line);
-      if (interesting.length >= maxInteresting) break;
+      interestingTotal++;
+      if (interesting.length < maxInteresting) interesting.push(line.length > 300 ? line.slice(0, 300) + '…' : line);
     }
   }
 
@@ -40,6 +41,7 @@ function truncateText(text, { maxChars, headChars, tailChars, maxInteresting = 3
     totalChars: text.length,
     totalLines: text.split('\n').length,
     interesting,
+    interestingTotal,
   };
 }
 
@@ -51,7 +53,13 @@ function buildMarker(t, spillPath) {
     'Read or grep that file if you need the omitted part. Do not assume the omitted part is empty or successful.',
   ];
   if (t.interesting.length) {
-    lines.push('Lines matching error/fail/warning patterns in the omitted section:');
+    const shown = t.interesting.length;
+    const total = t.interestingTotal || shown;
+    lines.push(
+      total > shown
+        ? `${total} lines match error/fail/warning patterns in the omitted section (first ${shown} shown):`
+        : 'Lines matching error/fail/warning patterns in the omitted section:'
+    );
     for (const l of t.interesting) lines.push('  ' + l);
   }
   lines.push(']', '');

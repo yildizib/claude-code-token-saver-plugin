@@ -108,3 +108,29 @@ test('activeSince comes from the first log entry and mtime is recorded', () => {
   assert.equal(cache.activeSince, '2026-05-05T10:00:00.000Z');
   assert.ok(cache.files[f].mtimeMs > 0);
 });
+
+test('percent is null (not 100%) while no usage data has been read', async () => {
+  const { withUsage, scopes, parseLog, formatPercent } = await import('../hooks/aggregate.mjs');
+  const log = parseLog(JSON.stringify({ session: 's1', project: '/p', action: 'truncate', originalChars: 40000, keptChars: 0 }));
+  const out = withUsage(scopes(log, { session: 's1', project: '/p' }), { files: {} }, { session: 's1', project: '/p' });
+  assert.equal(out.session.percentSaved, null);
+  assert.equal(formatPercent(null), 'n/a');
+});
+
+test('--scan mode scans the current session first without hook input', () => {
+  const { spawnSync } = require('child_process');
+  const home = tmpDir();
+  const proj = path.join(home, 'projects', encodeProject('/Users/me/proj'));
+  fs.mkdirSync(proj, { recursive: true });
+  fs.writeFileSync(path.join(proj, 'sess1.jsonl'), msg('a', U(1, 50, 0, 1)) + msg('b', U(1, 70, 0, 1)));
+  const data = tmpDir();
+  const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'usage-scan.js'), '--scan'], {
+    env: { ...process.env, CLAUDE_CONFIG_DIR: home, CLAUDE_PLUGIN_DATA: data, CLAUDE_CODE_SESSION_ID: 'sess1', CLAUDE_PROJECT_DIR: '/Users/me/proj' },
+    encoding: 'utf8', timeout: 20000, input: '',
+  });
+  assert.equal(r.status, 0);
+  const cache = JSON.parse(fs.readFileSync(path.join(data, 'usage.json'), 'utf8'));
+  const e = Object.values(cache.files)[0];
+  assert.equal(e.session, 'sess1');
+  assert.equal(e.totals.cacheCreate + e.pending.usage.cache_creation_input_tokens, 120);
+});

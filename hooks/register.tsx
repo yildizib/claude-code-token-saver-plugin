@@ -1,10 +1,21 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import { formatPercent, formatTokens, parseLog, scopes, withUsage } from './aggregate.mjs'
+import {
+  formatPercent,
+  formatTokens,
+  methodLabel,
+  parseLog,
+  renderReport,
+  scopes,
+  sizeChange,
+  topEvents,
+  withUsage,
+} from './aggregate.mjs'
 import type { ScopeWithUsage, UsageCache } from './aggregate.mjs'
 
 const PANE = 'token-saver'
+const SCAN_EVERY_TICKS = 12 // 12 x 5 s: refresh Claude's usage totals once a minute
 const MAX_READ = 3 * 1024 * 1024
 // Bumped on a timer so the pane redraws while the log grows.
 const tick = atom({ plugin: 'token-saver', key: 'tick' } as const, 0, {
@@ -61,9 +72,24 @@ async function overview($: any) {
   return { who, cache, s: withUsage(base, cache, who) }
 }
 
-function summaryLine(label: string, s: ScopeWithUsage) {
-  return `${label}: ~${formatTokens(s.totalNetTokens)} tokens saved, ${formatPercent(s.percentSaved)} of ${formatTokens(s.newInputTokens + s.totalNetTokens)} new input (${s.truncations} truncations, ${s.readBlocks} blocked reads)`
+// The panel keeps usage.json current itself, so it works even before the Stop and
+// SessionStart command hooks have run (e.g. right after an update).
+let isScanning = false
+async function scan($: any) {
+  if (isScanning) return
+  isScanning = true
+  try {
+    await $.process.run(['node', `${$.plugin.root}/scripts/usage-scan.js`, '--scan'], {
+      env: await $.process.hookEnv(),
+    })
+  } catch {
+    /* best effort */
+  } finally {
+    isScanning = false
+  }
 }
+
+let ticks = 0
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -74,7 +100,12 @@ export const register: Register = on => {
     if ((await $.env.get('TOKEN_SAVER_PANEL')) !== '0') {
       void $.ui.open({ id: PANE, title: 'Token Saver' })
     }
-    $.clock.every(5000, () => update($, tick, n => n + 1))
+    void scan($)
+    $.clock.every(5000, async () => {
+      ticks += 1
+      if (ticks % SCAN_EVERY_TICKS === 0) void scan($)
+      await update($, tick, n => n + 1)
+    })
 
     return next(e)
   })
@@ -85,16 +116,11 @@ export const register: Register = on => {
       return { text: 'Usage: /token-saver stats  (opens the Token Saver side panel)' }
     }
     await $.ui.open({ id: PANE, title: 'Token Saver' })
-    const { s } = await overview($)
+    await scan($) // so the numbers below include Claude's current usage
+    const { who, s } = await overview($)
+    const name = (who.project ?? '').split('/').filter(Boolean).pop() ?? 'project'
 
-    return {
-      text: [
-        'Token Saver panel opened. Savings are estimates (chars/4); usage is from Claude transcripts:',
-        summaryLine('Session', s.session),
-        summaryLine('Project', s.project),
-        summaryLine('Global', s.global),
-      ].join('\n'),
-    }
+    return { text: renderReport(s, { projectName: name }) }
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
@@ -103,26 +129,91 @@ export const register: Register = on => {
     const { who, cache, s } = await overview($)
     const name = (who.project ?? '').split('/').filter(Boolean).pop() ?? 'project'
 
-    const block = (title: string, x: ScopeWithUsage) => (
+    const mono = e.surface === 'terminal'
+    const track = mono ? 'userMessageBackground' : 'promptBorder'
+
+    // A level meter: coloured Box of whole-percent width inside a track.
+    const meter = (percent: number | null, color: string) => {
+      const p = Math.max(0, Math.min(100, Math.round(percent ?? 0)))
+      return (
+        <Box width="100%" height={mono ? 1 : 0.3} backgroundColor={track}>
+          <Box width={`${p}%`} height={mono ? 1 : 0.3} backgroundColor={color} />
+        </Box>
+      )
+    }
+
+    const row = (label: string, value: string, percent: number | null, color: string) => (
       <Box flexDirection="column" gap={0}>
-        <Text bold>{title}</Text>
-        <Text>
-          Saved ~{formatTokens(x.totalNetTokens)} tokens ({formatPercent(x.percentSaved)})
-        </Text>
-        <Text dimColor>
-          Used: {formatTokens(x.newInputTokens)} new input, {formatTokens(x.usage.output)} output
-        </Text>
-        <Text dimColor>
-          {x.truncations} truncations, ~{formatTokens(x.truncationNetTokens)} net
-        </Text>
-        <Text dimColor>
-          {x.readBlocks} blocked reads, ~{formatTokens(x.blockedReadTokens)}
-        </Text>
-        <Text dimColor>
-          {x.nudges} nudges, {x.budgetWarns} budget warnings
-        </Text>
+        <Box justifyContent="space-between">
+          <Text dimColor>{label}</Text>
+          <Text>{value}</Text>
+        </Box>
+        {meter(percent, color)}
       </Box>
     )
+
+    const block = (title: string, x: ScopeWithUsage) => {
+      const maxMethod = Math.max(1, ...x.methods.map(m => m.tokens), x.blockedReadTokens)
+      const rows = [
+        ...x.methods.map(m => ({ label: `${methodLabel(m.method)} (${m.count}×)`, tokens: m.tokens })),
+        ...(x.readBlocks
+          ? [{ label: `blocked re-reads (${x.readBlocks}×)`, tokens: x.blockedReadTokens }]
+          : []),
+      ]
+      return (
+        <Box flexDirection="column" gap={1} borderStyle="round" borderColor="promptBorder" paddingX={1}>
+          <Box justifyContent="space-between">
+            <Text bold>{title}</Text>
+            {x.contextTokens !== null ? (
+              <Text dimColor>context now {formatTokens(x.contextTokens)}</Text>
+            ) : null}
+          </Box>
+          <Box justifyContent="space-between">
+            <Text bold color="success">
+              ~{formatTokens(x.totalNetTokens)} tokens saved
+            </Text>
+            <Text bold>{x.percentSaved === null ? 'n/a' : formatPercent(x.percentSaved)}</Text>
+          </Box>
+          {row(
+            x.percentSaved === null
+              ? 'Share of new input (usage pending)'
+              : `Share of new input (${formatTokens(x.newInputTokens)} used)`,
+            formatPercent(x.percentSaved),
+            x.percentSaved,
+            'success',
+          )}
+          {x.toolCalls > 0
+            ? row(
+                `Tool output, ${x.toolCalls} calls`,
+                `${formatTokens(x.seenTokens)} → ${formatTokens(x.sentTokens)}  −${formatPercent(x.outputReducedPercent)}`,
+                x.outputReducedPercent,
+                'claude',
+              )
+            : null}
+          {rows.length > 0 ? (
+            <Box flexDirection="column" gap={0}>
+              <Text dimColor>Where the savings came from</Text>
+              {rows.map(r =>
+                row(r.label, `~${formatTokens(r.tokens)}`, (r.tokens / maxMethod) * 100, 'permission'),
+              )}
+            </Box>
+          ) : null}
+          {x.readBackTokens > 0 ? (
+            <Text dimColor>
+              −{formatTokens(x.readBackTokens)} read back from spill files (already subtracted)
+            </Text>
+          ) : null}
+          {topEvents(x, 2).map(ev => (
+            <Text dimColor>
+              Biggest: {ev.tool ?? 'Bash'} {sizeChange(ev.seenChars, ev.sentChars)} via {ev.methods.join(' + ')}
+            </Text>
+          ))}
+          <Text dimColor>
+            {x.compressions} compressions · {x.readBlocks} blocked reads · {x.nudges} nudges · {x.budgetWarns} budget warnings
+          </Text>
+        </Box>
+      )
+    }
 
     return (
       <Box flexDirection="column" gap={1}>
@@ -130,7 +221,7 @@ export const register: Register = on => {
         {block(`Project: ${name}`, s.project)}
         {block(`All projects (${s.global.sessions} sessions)`, s.global)}
         <Text dimColor>
-          Saved is an estimate (chars / 4, net of read-backs). Used comes from Claude transcripts
+          Estimates (chars / 4), net of read-backs. Usage comes from Claude transcripts
           {cache.complete === false ? ' (still scanning older sessions)' : ''}. Percent = saved / (saved + new input).
         </Text>
       </Box>

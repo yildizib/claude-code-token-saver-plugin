@@ -16,6 +16,10 @@ const PANE = {
 
 const LOG = [
   { session: 's1', project: '/p', action: 'truncate', originalChars: 24000, keptChars: 8000 },
+  {
+    session: 's1', project: '/p', action: 'tool', tool: 'Bash', chars: 40000, sent: 4000,
+    steps: [['log-fold', 36000, false]],
+  },
   { session: 's2', project: '/q', action: 'deny', avoidedChars: 8000 },
 ]
   .map(e => JSON.stringify(e))
@@ -41,9 +45,12 @@ test('the pane shows session, project and global savings', async ($, on) => {
     expect((await ui.find({ type: 'Text', text: /This session/ }))?.text).toBe('This session')
     expect((await ui.find({ type: 'Text', text: /Project: p/ }))?.text).toBe('Project: p')
     expect(await ui.find({ type: 'Text', text: /All projects \(2 sessions\)/ })).toBeTruthy()
-    // session s1: saved 4000 tokens (16000 chars), 12000 new input -> 25%
-    expect(await ui.find({ type: 'Text', text: /Saved ~4\.0k tokens \(25%\)/ })).toBeTruthy()
-    expect(await ui.find({ type: 'Text', text: /Used: 12\.0k new input/ })).toBeTruthy()
+    // session s1: saved 13000 tokens (52000 chars), 12000 new input -> 52%
+    expect(await ui.find({ type: 'Text', text: /~13\.0k tokens saved/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /Share of new input \(12\.0k used\)/ })).toBeTruthy()
+    // the tool output row: 10.0k -> 1.0k tokens
+    expect(await ui.find({ type: 'Text', text: /10\.0k → 1\.0k/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /log folding \(1×\)/ })).toBeTruthy()
     await ui.unmount()
   }
 })
@@ -53,6 +60,22 @@ test('the pane copes with no log yet', async ($, on) => {
   on('fs.stat', () => { throw new Error('ENOENT') })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await ui.find({ type: 'Text', text: /0 truncations/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /0 compressions/ })).toBeTruthy()
+  await ui.unmount()
+})
+
+test('the pane says usage is pending instead of showing 100%', async ($, on) => {
+  on('process.hookEnv', () => ({
+    value: { CLAUDE_CODE_SESSION_ID: 's1', CLAUDE_PROJECT_DIR: '/p', CLAUDE_PLUGIN_DATA: '/data' },
+  }))
+  on('fs.stat', () => ({ value: { kind: 'file', size: LOG.length, mtimeMs: 0, isLink: false } }))
+  on('fs.read', (_, e: any) => {
+    if (String(e.path).endsWith('usage.json')) throw new Error('ENOENT')
+    return { value: LOG }
+  })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /usage pending/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /100%/ })).toBeFalsy()
   await ui.unmount()
 })

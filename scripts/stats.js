@@ -11,7 +11,7 @@ const path = require('path');
 const { dataDir } = require('./lib/common');
 
 async function main() {
-  const { parseLog, scopes, formatTokens, withUsage, formatPercent } = await import('../hooks/aggregate.mjs');
+  const { parseLog, scopes, withUsage, renderReport } = await import('../hooks/aggregate.mjs');
   const file = path.join(dataDir(), 'log.jsonl');
   let text;
   try {
@@ -32,19 +32,10 @@ async function main() {
     /* run scripts/usage-scan.js (or start a session) to create it */
   }
   const s = withUsage(scopes(entries, ids), usage, ids);
+  const projectName = String(ids.project || '').split('/').filter(Boolean).pop() || 'project';
   console.log(`Log: ${file}  (${entries.length} entries)\n`);
-  const row = (label, x) =>
-    console.log(
-      `${label.padEnd(8)} saved ~${formatTokens(x.totalNetTokens).padStart(6)} (${formatPercent(x.percentSaved).padStart(5)} of ${formatTokens(x.newInputTokens + x.totalNetTokens)} new input)  ` +
-        `truncations ${String(x.truncations).padStart(3)} (net ~${formatTokens(x.truncationNetTokens)}, read back ~${formatTokens(x.readBackTokens)})  ` +
-        `blocked reads ${String(x.readBlocks).padStart(3)} (~${formatTokens(x.blockedReadTokens)})  ` +
-        `nudges ${x.nudges}  budget warnings ${x.budgetWarns}`
-    );
-  row('Session', s.session);
-  row('Project', s.project);
-  row('Global', s.global);
+  console.log(renderReport(s, { projectName }));
   if (!Object.keys(usage.files).length) console.log('\nNo usage data yet: run `node scripts/usage-scan.js` or start a session.');
-  console.log(`\nGlobal covers ${s.global.sessions} sessions.`);
-  console.log('Estimates only. For ground truth, compare real usage with TOKEN_SAVER_DISABLE=1 on the same task.');
+  console.log('\nEstimates only. For ground truth, compare real usage with TOKEN_SAVER_DISABLE=1 on the same task.');
 }
 main();
