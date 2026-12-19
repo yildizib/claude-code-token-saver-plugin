@@ -60,6 +60,28 @@ function fingerprint(response, chars) {
   }
 }
 
+/** Key names and value types of a result, never its content (to learn tool result shapes). */
+function describeShape(v, depth = 0) {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return depth < 2 && v.length ? `array<${describeShape(v[0], depth + 1)}>` : 'array';
+  if (typeof v !== 'object') return typeof v;
+  if (depth >= 2) return 'object';
+  const o = {};
+  for (const k of Object.keys(v).slice(0, 20)) o[k] = describeShape(v[k], depth + 1);
+  return o;
+}
+
+/** The shape of a tool's result the first time this session sees that tool. */
+function firstShape(input) {
+  const name = input.tool_name;
+  if (!name || name === 'Bash' || name === 'Read') return undefined;
+  const s = state.load(input.session_id);
+  if (s.shapes[name]) return undefined;
+  s.shapes[name] = 1;
+  state.save(input.session_id, s);
+  return describeShape(input.tool_response);
+}
+
 run('post-tool', (input) => {
   let response = input.tool_response;
   const out = { hookEventName: 'PostToolUse' };
@@ -236,10 +258,12 @@ run('post-tool', (input) => {
 
   // 1b) One audit entry per tool call: how big the result was, how big what we sent is.
   try {
+    const shape = firstShape(input);
     const sentChars = changed ? measure(response) : seenChars;
     log({
       hook: 'post-tool', session: input.session_id, action: 'tool', tool: input.tool_name,
       chars: seenChars, sent: sentChars, ...(fp ? { h: fp } : {}),
+      ...(shape ? { shape } : {}),
       ...(steps ? { steps, spill: steps.some((x) => !x[2]) ? spill : undefined } : {}),
       ...(steps && adaptiveNote ? { fill: adaptiveNote.fill, lim: adaptiveNote.maxChars } : {}),
     });

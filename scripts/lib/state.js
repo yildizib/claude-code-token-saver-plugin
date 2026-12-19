@@ -9,7 +9,7 @@ function stateFile(sessionId) {
 }
 
 function fresh() {
-  return { reads: {}, files: {}, outputs: {}, calls: 0, chars: 0, warned: [] };
+  return { reads: {}, shapes: {}, files: {}, outputs: {}, calls: 0, chars: 0, warned: [] };
 }
 
 function load(sessionId) {

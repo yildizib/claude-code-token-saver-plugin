@@ -223,3 +223,18 @@ test('every tool call logs a short fingerprint, but only for results of 200+ cha
   assert.equal(rows[0].h, rows[1].h);
   assert.equal(rows[2].h, undefined);
 });
+
+test('the first result of each other tool logs its shape (names and types, never content)', () => {
+  const d = tmpDir();
+  const e = { ...env(d), TOKEN_SAVER_BUDGET_WARN: '0' };
+  const call = (tool, resp) =>
+    runHook('post-tool.js', { session_id: 'sh', tool_name: tool, tool_input: {}, tool_response: resp }, e);
+  call('Grep', { mode: 'content', numFiles: 2, filenames: ['a.js', 'b.js'], content: 'SECRET match text', numLines: 3 });
+  call('Grep', { mode: 'content', numFiles: 1, filenames: ['c.js'], content: 'more', numLines: 1 });
+  call('Bash', { stdout: 'x', stderr: '' });
+  const rows = fs.readFileSync(path.join(d, 'log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(rows[0].shape, { mode: 'string', numFiles: 'number', filenames: 'array<string>', content: 'string', numLines: 'number' });
+  assert.equal(rows[1].shape, undefined, 'only the first result per tool and session');
+  assert.equal(rows[2].shape, undefined, 'Bash and Read are known');
+  assert.doesNotMatch(JSON.stringify(rows), /SECRET/);
+});
