@@ -4,7 +4,11 @@
   "plugins": [
     {
       "name": "token-saver",
-      "source": "./",
+      "source": {
+        "source": "github",
+        "repo": "yildizib/claude-code-token-saver-plugin",
+        "ref": "v0.1.2"
+      },
       "description": "Conservative, recoverable token savings for Claude Code."
     }
   ]

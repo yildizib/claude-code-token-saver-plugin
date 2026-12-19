@@ -61,6 +61,15 @@ Or for a single session while developing:
 claude --plugin-dir /path/to/claude-code-token-saver-plugin
 ```
 
+### Updating
+
+The marketplace pins the plugin to release tags, so you only receive tagged releases:
+
+```bash
+claude plugin marketplace update token-saver-marketplace
+claude plugin update token-saver@token-saver-marketplace
+```
+
 ### Configuration
 
 All settings are environment variables. See [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
@@ -132,6 +141,15 @@ Geliştirirken tek oturum için:
 
 ```bash
 claude --plugin-dir /path/to/claude-code-token-saver-plugin
+```
+
+### Güncelleme
+
+Marketplace plugin'i sürüm etiketlerine sabitler, yani yalnızca etiketli release'leri alırsın:
+
+```bash
+claude plugin marketplace update token-saver-marketplace
+claude plugin update token-saver@token-saver-marketplace
 ```
 
 ### Yapılandırma

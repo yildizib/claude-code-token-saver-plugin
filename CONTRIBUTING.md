@@ -22,6 +22,17 @@ claude --plugin-dir . -p "run: seq 1 20000"
 node scripts/stats.js
 ```
 
+## Releases
+
+Users install through the marketplace, which pins the plugin to a release tag, so they only receive tagged releases, never in-progress commits on `main`.
+
+1. Add a `## x.y.z` section with content to `CHANGELOG.md` and commit it.
+2. Rehearse: `node scripts/release.js x.y.z --dry-run`
+3. Release: `node scripts/release.js x.y.z` (runs tests, bumps versions, tags, pushes, creates the GitHub release, then points `marketplace.json` at the new tag).
+4. Users update with `claude plugin marketplace update token-saver-marketplace` followed by `claude plugin update token-saver@token-saver-marketplace`.
+
+Pushing requires `gh auth setup-git` or SSH.
+
 ## Commit style
 
 Short imperative subject line, with a body explaining *why* when it is not obvious.
