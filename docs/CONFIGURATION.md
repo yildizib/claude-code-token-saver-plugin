@@ -1,0 +1,30 @@
+# Configuration
+
+All settings are environment variables, read by each hook process. Set them in your shell profile or in the `env` block of Claude Code's `settings.json`.
+
+| Variable | Default | Description |
+|---|---|---|
+| `TOKEN_SAVER_DISABLE` | unset | `1` disables every hook (kill switch). |
+| `TOKEN_SAVER_LOG` | `1` | `0` disables the audit log. |
+| `TOKEN_SAVER_READ_GUARD` | `1` | `0` disables the redundant-read guard. |
+| `TOKEN_SAVER_READ_DENY_AFTER` | `3` | Deny the Nth identical read of an unchanged file. Minimum 3; the read before it gets a nudge. |
+| `TOKEN_SAVER_TRUNCATE` | `1` | `0` disables Bash output truncation. |
+| `TOKEN_SAVER_BASH_MAX_CHARS` | `30000` | Truncate only when `stdout` is longer than this. |
+| `TOKEN_SAVER_BASH_HEAD_CHARS` | `8000` | Characters kept from the start. |
+| `TOKEN_SAVER_BASH_TAIL_CHARS` | `12000` | Characters kept from the end (errors usually appear last). |
+| `TOKEN_SAVER_BUDGET_WARN` | `1` | `0` disables budget warnings. |
+| `TOKEN_SAVER_BUDGET_TOKENS` | `150000` | Budget used for the 70% and 90% warnings. `0` disables warnings. |
+
+## Where data lives
+
+- Plugin data directory: `$CLAUDE_PLUGIN_DATA`, falling back to `<os tmpdir>/claude-token-saver`.
+- `log.jsonl`: audit log, rotated to `log.jsonl.1` above 5 MB.
+- `state-<session>.json`: per-session read history and budget estimate.
+- Full Bash outputs: `<scratchpad_dir>/token-saver/bash-*.txt` when Claude Code provides a scratchpad directory, otherwise `<data dir>/spill/token-saver/`.
+- State and spill files older than 7 days are pruned at `SessionStart`.
+
+## Tuning advice
+
+- If the model keeps asking for omitted output, raise `TOKEN_SAVER_BASH_MAX_CHARS`.
+- If you work with very large files on purpose, raise `TOKEN_SAVER_READ_DENY_AFTER` or set `TOKEN_SAVER_READ_GUARD=0`.
+- Use `npm run stats` after a week to see what the plugin actually did.

@@ -1,0 +1,145 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { runHook, tmpDir } = require('./helpers');
+
+function env(dir) {
+  return { CLAUDE_PLUGIN_DATA: dir, TOKEN_SAVER_DISABLE: '' };
+}
+
+test('all hooks fail open on garbage input', () => {
+  for (const s of ['pre-read.js', 'post-tool.js', 'session-start.js']) {
+    for (const bad of ['', 'not json', '{"tool_name":']) {
+      const r = runHook(s, bad, env(tmpDir()));
+      assert.equal(r.status, 0, s);
+      assert.equal(r.stdout, '', s);
+    }
+  }
+});
+
+test('TOKEN_SAVER_DISABLE=1 turns everything off', () => {
+  const d = tmpDir();
+  const r = runHook(
+    'post-tool.js',
+    {
+      session_id: 's', tool_name: 'Bash',
+      tool_response: { stdout: 'x'.repeat(100000), stderr: '', interrupted: false, isImage: false },
+    },
+    { ...env(d), TOKEN_SAVER_DISABLE: '1' }
+  );
+  assert.equal(r.stdout, '');
+});
+
+test('Bash: large stdout is truncated, full copy saved, shape preserved', () => {
+  const d = tmpDir();
+  const big = Array.from({ length: 6000 }, (_, i) => `row ${i}`).join('\n');
+  const r = runHook(
+    'post-tool.js',
+    {
+      session_id: 's1', tool_use_id: 'toolu_1', tool_name: 'Bash', scratchpad_dir: d,
+      tool_response: { stdout: big, stderr: 'warn', interrupted: false, isImage: false },
+    },
+    env(d)
+  );
+  const o = r.json.hookSpecificOutput;
+  assert.equal(o.hookEventName, 'PostToolUse');
+  assert.deepEqual(Object.keys(o.updatedToolOutput).sort(), ['interrupted', 'isImage', 'stderr', 'stdout']);
+  assert.equal(o.updatedToolOutput.stderr, 'warn');
+  assert.ok(o.updatedToolOutput.stdout.length < big.length / 2);
+  const m = o.updatedToolOutput.stdout.match(/saved at: (\S+)/);
+  assert.ok(m, 'marker has spill path');
+  assert.equal(fs.readFileSync(m[1], 'utf8'), big, 'spill file holds the full output');
+});
+
+test('Bash: small output is untouched', () => {
+  const d = tmpDir();
+  const r = runHook(
+    'post-tool.js',
+    { session_id: 's2', tool_name: 'Bash', tool_response: { stdout: 'ok', stderr: '', interrupted: false, isImage: false } },
+    env(d)
+  );
+  assert.equal(r.stdout, '');
+});
+
+test('Bash: truncation can be turned off', () => {
+  const d = tmpDir();
+  const r = runHook(
+    'post-tool.js',
+    { session_id: 's3', tool_name: 'Bash', tool_response: { stdout: 'x'.repeat(90000), stderr: '', interrupted: false, isImage: false } },
+    { ...env(d), TOKEN_SAVER_TRUNCATE: '0', TOKEN_SAVER_BUDGET_WARN: '0' }
+  );
+  assert.equal(r.stdout, '');
+});
+
+test('budget: warns once at 70% and once at 90%', () => {
+  const d = tmpDir();
+  const e = { ...env(d), TOKEN_SAVER_BUDGET_TOKENS: '1000', TOKEN_SAVER_TRUNCATE: '0' };
+  const call = (n) =>
+    runHook('post-tool.js', { session_id: 'b', tool_name: 'Grep', tool_response: 'y'.repeat(n) }, e);
+  assert.equal(call(2000).stdout, ''); // 500 tokens = 50%
+  const w70 = call(1000); // 750 tokens
+  assert.match(w70.json.hookSpecificOutput.additionalContext, /70%/);
+  assert.equal(call(100).stdout, ''); // 775, no repeat warning
+  const w90 = call(1000); // 1025 tokens
+  assert.match(w90.json.hookSpecificOutput.additionalContext, /90%/);
+  assert.equal(call(100).stdout, '');
+});
+
+test('read guard: allow, nudge, then deny; changes and resets re-allow', () => {
+  const d = tmpDir();
+  const f = path.join(d, 'a.txt');
+  fs.writeFileSync(f, 'hello');
+  const e = env(d);
+  const read = (extra = {}) =>
+    runHook('pre-read.js', { session_id: 'r', tool_name: 'Read', tool_input: { file_path: f, ...extra } }, e);
+
+  assert.equal(read().stdout, '');
+  assert.match(read().json.hookSpecificOutput.additionalContext, /already read/);
+  const third = read();
+  assert.equal(third.json.hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal(read().json.hookSpecificOutput.permissionDecision, 'deny');
+
+  // a different range is a different read
+  assert.equal(read({ offset: 10, limit: 5 }).stdout, '');
+
+  // file modified -> allowed again
+  fs.writeFileSync(f, 'hello world, changed');
+  assert.equal(read().stdout, '');
+
+  // compaction resets state
+  read();
+  read();
+  runHook('session-start.js', { session_id: 'r', source: 'compact' }, e);
+  assert.equal(read().stdout, '');
+});
+
+test('read guard: missing files and images are ignored', () => {
+  const d = tmpDir();
+  const e = env(d);
+  for (let i = 0; i < 4; i++) {
+    const r = runHook('pre-read.js', { session_id: 'm', tool_name: 'Read', tool_input: { file_path: path.join(d, 'nope.txt') } }, e);
+    assert.equal(r.stdout, '');
+  }
+  const img = path.join(d, 'p.png');
+  fs.writeFileSync(img, 'x');
+  for (let i = 0; i < 4; i++) {
+    const r = runHook('pre-read.js', { session_id: 'm', tool_name: 'Read', tool_input: { file_path: img } }, e);
+    assert.equal(r.stdout, '');
+  }
+});
+
+test('audit log records interventions', () => {
+  const d = tmpDir();
+  runHook(
+    'post-tool.js',
+    {
+      session_id: 'l', tool_use_id: 't', tool_name: 'Bash', scratchpad_dir: d,
+      tool_response: { stdout: 'z\n'.repeat(40000), stderr: '', interrupted: false, isImage: false },
+    },
+    env(d)
+  );
+  const log = fs.readFileSync(path.join(d, 'log.jsonl'), 'utf8');
+  assert.match(log, /"action":"truncate"/);
+});

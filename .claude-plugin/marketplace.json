@@ -1,0 +1,11 @@
+{
+  "name": "token-saver-marketplace",
+  "owner": { "name": "Token Saver Contributors" },
+  "plugins": [
+    {
+      "name": "token-saver",
+      "source": "./",
+      "description": "Conservative, recoverable token savings for Claude Code."
+    }
+  ]
+}

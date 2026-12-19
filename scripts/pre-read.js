@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * PreToolUse(Read): redundant-read guard.
+ *
+ * Counts identical reads (same path, offset, limit) of a file that has NOT changed
+ * (same mtime and size). Policy:
+ *   1st read            -> allow silently
+ *   2nd identical read  -> allow, with a nudge in additionalContext
+ *   3rd+ identical read -> deny, with a reason explaining how to proceed
+ * State is reset on SessionStart(startup|clear|compact), because after a compaction
+ * the earlier content is no longer in context and re-reading is legitimate.
+ */
+const fs = require('fs');
+const path = require('path');
+const { envInt, envBool, emit, log, run } = require('./lib/common');
+const state = require('./lib/state');
+
+const SKIP_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.pdf', '.ipynb', '.svg']);
+
+run('pre-read', (input) => {
+  if (input.tool_name !== 'Read' || !envBool('TOKEN_SAVER_READ_GUARD', true)) return;
+  const ti = input.tool_input || {};
+  const file = ti.file_path;
+  if (typeof file !== 'string' || !file) return;
+  if (SKIP_EXT.has(path.extname(file).toLowerCase())) return;
+
+  let st;
+  try {
+    st = fs.statSync(file);
+  } catch {
+    return; // missing file: let Read report the error itself
+  }
+  if (!st.isFile()) return;
+
+  const denyAfter = Math.max(3, envInt('TOKEN_SAVER_READ_DENY_AFTER', 3)); // deny on Nth identical read (min 3)
+  const key = `${file}|${ti.offset ?? ''}|${ti.limit ?? ''}`;
+  const s = state.load(input.session_id);
+  const prev = s.reads[key];
+  const same = prev && prev.mtimeMs === st.mtimeMs && prev.size === st.size;
+  const count = same ? prev.count + 1 : 1;
+
+  if (count >= denyAfter) {
+    // Do not bump the counter further; keep denying consistently.
+    log({ hook: 'pre-read', session: input.session_id, action: 'deny', file, count });
+    emit({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason:
+          `token-saver: ${file} was already read ${count - 1} times unchanged in this context. ` +
+          'Its content is still available above. Use Grep for specific lines, or Read with a different ' +
+          'offset/limit if you need another section. If the content is genuinely gone from context, ' +
+          'run /compact or ask the user to set TOKEN_SAVER_DISABLE=1.',
+      },
+    });
+    return;
+  }
+
+  s.reads[key] = { mtimeMs: st.mtimeMs, size: st.size, count };
+  state.save(input.session_id, s);
+
+  if (count === denyAfter - 1) {
+    log({ hook: 'pre-read', session: input.session_id, action: 'nudge', file, count });
+    emit({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        additionalContext:
+          `token-saver: ${file} was already read unchanged earlier in this context. ` +
+          'Prefer Grep or a targeted offset/limit read instead of re-reading it in full.',
+      },
+    });
+  }
+});
