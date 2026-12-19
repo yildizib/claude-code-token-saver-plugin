@@ -238,3 +238,14 @@ test('the first result of each other tool logs its shape (names and types, never
   assert.equal(rows[2].shape, undefined, 'Bash and Read are known');
   assert.doesNotMatch(JSON.stringify(rows), /SECRET/);
 });
+
+test('a Skill call logs which skill it was', () => {
+  const d = tmpDir();
+  const e = { ...env(d), TOKEN_SAVER_BUDGET_WARN: '0' };
+  runHook('post-tool.js', { session_id: 'sk', tool_name: 'Skill', tool_input: { skill: 'frontend-design', args: 'private text' }, tool_response: 'Launching skill' }, e);
+  runHook('post-tool.js', { session_id: 'sk', tool_name: 'Grep', tool_input: { skill: 'nope' }, tool_response: 'x' }, e);
+  const rows = fs.readFileSync(path.join(d, 'log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(rows[0].skill, 'frontend-design');
+  assert.equal(rows[1].skill, undefined);
+  assert.doesNotMatch(JSON.stringify(rows), /private text/);
+});

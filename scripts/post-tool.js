@@ -264,6 +264,8 @@ run('post-tool', (input) => {
       hook: 'post-tool', session: input.session_id, action: 'tool', tool: input.tool_name,
       chars: seenChars, sent: sentChars, ...(fp ? { h: fp } : {}),
       ...(shape ? { shape } : {}),
+      ...(input.tool_name === 'Skill' && input.tool_input && typeof input.tool_input.skill === 'string'
+        ? { skill: input.tool_input.skill.slice(0, 80) } : {}),
       ...(steps ? { steps, spill: steps.some((x) => !x[2]) ? spill : undefined } : {}),
       ...(steps && adaptiveNote ? { fill: adaptiveNote.fill, lim: adaptiveNote.maxChars } : {}),
     });
