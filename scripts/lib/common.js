@@ -54,6 +54,9 @@ function safeId(id) {
   return String(id || 'unknown').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80);
 }
 
+/** Context of the hook invocation in progress (added to every log entry). */
+let ctx = {};
+
 function emit(obj) {
   process.stdout.write(JSON.stringify(obj));
 }
@@ -68,7 +71,7 @@ function log(entry) {
     } catch {
       /* no log yet */
     }
-    fs.appendFileSync(file, JSON.stringify({ ts: new Date().toISOString(), ...entry }) + '\n');
+    fs.appendFileSync(file, JSON.stringify({ ts: new Date().toISOString(), project: ctx.project, ...entry }) + '\n');
   } catch {
     /* logging must never break a hook */
   }
@@ -80,6 +83,8 @@ function run(hookName, fn) {
     if (isDisabled()) return;
     const input = parseInput();
     if (!input) return;
+    // CLAUDE_PROJECT_DIR is stable for the session; cwd may change after a `cd`.
+    ctx = { project: process.env.CLAUDE_PROJECT_DIR || (typeof input.cwd === 'string' ? input.cwd : undefined) };
     fn(input);
   } catch (err) {
     log({ hook: hookName, action: 'error', error: String((err && err.message) || err) });

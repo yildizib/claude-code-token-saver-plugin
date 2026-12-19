@@ -12,6 +12,7 @@ All settings are environment variables, read by each hook process. Set them in y
 | `TOKEN_SAVER_BASH_MAX_CHARS` | `12000` | Truncate only when `stdout` is longer than this. |
 | `TOKEN_SAVER_BASH_HEAD_CHARS` | `3000` | Characters kept from the start. |
 | `TOKEN_SAVER_BASH_TAIL_CHARS` | `6000` | Characters kept from the end (errors usually appear last). |
+| `TOKEN_SAVER_PANEL` | `1` | `0` stops the side panel from opening automatically at session start. `/token-saver stats` still opens it. |
 | `TOKEN_SAVER_BUDGET_WARN` | `1` | `0` disables budget warnings. |
 | `TOKEN_SAVER_BUDGET_TOKENS` | `150000` | Budget used for the 70% and 90% warnings. `0` disables warnings. |
 

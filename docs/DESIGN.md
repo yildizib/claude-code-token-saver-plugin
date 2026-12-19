@@ -44,6 +44,10 @@ Reduce token use in Claude Code sessions **without degrading the model's decisio
 
 The audit log records truncations (original and kept size), blocked reads (file size avoided) and every access to a spill file (`spill-read`). `stats.js` reports gross savings, subtracts spill read-backs to get net savings, and states clearly that all figures are chars/4 heuristics.
 
+## Side panel
+
+`hooks/register.tsx` is a function-hooks module (declared in `hooks/panel.json`, referenced from `plugin.json`). It opens a pane that reads `log.jsonl` through `$.fs` and aggregates it with `hooks/aggregate.mjs`, the same pure module `scripts/stats.js` uses, for three scopes: the current session (`CLAUDE_CODE_SESSION_ID`), the current project (`CLAUDE_PROJECT_DIR`) and everything. A 5 second timer redraws it. Log entries carry a `project` field since 0.2.0; older entries count only toward global. Only the last 3 MiB of the log are read. Whether a given surface draws the pane is up to the host; the pane is verified in the plugin test harness, not in every client.
+
 ## Behavioral guidance
 
 Research (JetBrains' observation-masking study, Anthropic's context-management guidance) suggests the largest safe wins are behavioral: keep noisy exploration in subagents, reset context between tasks, and do not break the prompt cache. Hooks cannot mask old tool output retroactively, so this guidance ships as a skill and as text in budget warnings instead of as automation.

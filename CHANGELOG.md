@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- Side panel with estimated savings for the session, the project and all projects; `/token-saver stats` opens it and prints the numbers.
+- Log entries now record the project; `scripts/stats.js` reports session, project and global scopes using the shared `hooks/aggregate.mjs`.
+- `TOKEN_SAVER_PANEL=0` disables automatic opening.
+
 ## 0.1.3
 
 - Marketplace now pins the plugin to release tags, so users only receive tagged releases.
